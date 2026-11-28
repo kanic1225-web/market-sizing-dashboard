@@ -1,0 +1,79 @@
+/* Top-down pages (owned by the top-down part). Tokens come from app.css. */
+
+/* waterfall: the zoom wedge and the households whose income or age is not recorded */
+.chart .wedge { fill: var(--lav-2); fill-opacity: 1; stroke: none; transition: fill-opacity var(--t) var(--ease), d var(--t) var(--ease); }
+.chart .wedge.off { fill-opacity: 0; }
+.chart path.conn, .chart path.conn-z { fill: none; transition: d var(--t) var(--ease); }
+.wf-labels { align-items: start; font-size: 11.5px; }
+.wf-labels div { padding: 0 1px; }
+.wf-row .track i.hatch { background: repeating-linear-gradient(135deg, #fff 0 2px, var(--g7f) 2px 3.6px); }
+.wf-gapnote { font-size: 11.5px; color: var(--g59); margin-top: 3px; }
+.wf-gapnote:empty { display: none; }
+.wf-zoom { height: auto; margin: -2px 0 2px; display: grid; grid-template-columns: minmax(0, 1fr) 82px; gap: 10px; align-items: center; }
+.wf-zoom svg { display: block; overflow: visible; }
+.wf-row.tot.is-off .wv, .wf-row.tot.is-off .wl span:first-child { color: var(--gbf); }
+
+/* small notes and swatches */
+.td-note { margin: 14px 0 0; font-size: 13px; color: var(--g59); }
+.figkey .sw { display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; }
+.figkey .sw.rule { width: 2px; height: 12px; background: var(--navy); vertical-align: -2px; }
+.figkey .sw.refm { width: 0; height: 12px; border-left: 1px dashed var(--g7f); vertical-align: -2px; }
+
+/* Income page: the equation and its values */
+.eqn { display: grid; gap: 14px; }
+.eqn.is-empty > :not(.eq-case) { display: none; }
+.eq-formula { font-family: var(--serif); font-size: 19px; color: var(--navy); line-height: 1.5; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; padding: 14px 18px; background: var(--lav-2); border-left: 3px solid var(--navy); }
+.eq-formula var, .eq-tab var, .eq-vars var { font-style: italic; font-family: var(--serif); }
+.eq-formula sup { font-size: .7em; }
+.eq-op { color: var(--g59); }
+.eq-x { color: var(--g59); padding: 0 2px; }
+.eq-case { margin: 0; font-size: 14px; color: var(--ink); }
+.eq-sub { font-size: 15px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.eq-sub sup { font-size: .72em; }
+.eq-vars { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; border-top: 1px solid var(--ge3); }
+.eq-vars > div { padding: 10px 14px 12px 0; border-bottom: 1px solid var(--ge3); min-width: 0; }
+.eq-vars dt { font-size: 12px; color: var(--g59); }
+.eq-vars dd { margin: 3px 0 0; }
+.eq-vars dd b { display: block; font-size: 17px; font-weight: 600; color: var(--navy); font-variant-numeric: tabular-nums; }
+.eq-vars dd small { display: block; font-size: 11.5px; color: var(--g7f); margin-top: 2px; }
+.eq-vars > div[data-k="top"]:not(.on) dd b { color: var(--g59); }
+.eq-tab { width: 100%; border-collapse: collapse; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.eq-tab th { text-align: right; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--g7f); padding: 0 10px 8px; border-bottom: 1px solid var(--g59); white-space: nowrap; }
+.eq-tab th:first-child { text-align: left; padding-left: 0; }
+.eq-tab td { padding: 8px 10px; border-bottom: 1px solid var(--ge3); text-align: right; white-space: nowrap; }
+.eq-tab td.l { text-align: left; padding-left: 0; }
+.eq-tab tr.tot td { font-weight: 700; color: var(--navy); border-bottom: 2px solid var(--navy); }
+.eq-foot { margin: 0; font-size: 12px; color: var(--g7f); }
+
+/* step pages: reference values of the rate on the figures chart */
+.rfigs .ft u { position: absolute; top: -3px; bottom: -3px; width: 0; border-left: 1px dashed var(--g7f); z-index: 1; }
+.rfigs .ft i { z-index: 0; }
+.rfigs .ft s { z-index: 2; }
+.fig.rscale { border-bottom: 1px solid var(--g59); padding: 6px 0 4px; align-items: end; }
+.fig.rscale .fl { font-size: 12px; color: var(--g59); padding-bottom: 2px; }
+.fig.rscale .fv { color: var(--navy); }
+.rs { position: relative; height: 34px; }
+.fig.rscale.two .rs { height: 60px; }
+.rs .rm { position: absolute; bottom: 0; transform: translateX(-50%); font-size: 11px; line-height: 1.15; color: var(--g59); text-align: center; white-space: nowrap; padding-bottom: 6px; border-bottom: 0; }
+.rs .rm::after { content: ""; position: absolute; left: 50%; bottom: 0; height: 5px; border-left: 1px solid var(--g7f); }
+.rs .rm.r1 { bottom: 28px; }
+.rs .rm.r1::after { height: 33px; bottom: -28px; border-left-style: dashed; }
+.rs .rm b { display: block; font-size: 12px; color: var(--ink); font-weight: 600; }
+.rs .rm.cur b, .rs .rm.cur { color: var(--navy); }
+.rs s { position: absolute; bottom: -5px; height: 10px; width: 2px; margin-left: -1px; background: var(--navy); transition: left var(--t) var(--ease); }
+
+@media (max-width: 640px) {
+  .fig.rscale { grid-template-columns: minmax(0, 1fr) 52px; }
+  .fig.rscale .rs { grid-column: 1 / -1; grid-row: 2; margin-top: 6px; }
+}
+@media (max-width: 720px) {
+  .eq-vars { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .eq-formula { font-size: 16px; padding: 12px 14px; }
+  .eq-sub { font-size: 13.5px; overflow-wrap: anywhere; }
+  .eq-tab { font-size: 12.5px; }
+  .eq-tab th, .eq-tab td { padding-left: 6px; padding-right: 6px; }
+}
+.eq-tab th var { text-transform: none; letter-spacing: 0; font-size: 13px; }
+.eq-formula .nw { white-space: nowrap; }
+.wf-row[data-r="age"].is-off { opacity: 1; }
+.wf-row[data-r="age"].is-off .wl span, .wf-row[data-r="age"].is-off .wv { color: var(--g7f); font-weight: 400; }

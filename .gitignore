@@ -1,0 +1,39 @@
+# This file is a WHITELIST.
+# The project folder holds many private things (slides, recordings, raw data,
+# other tools). Only the small top-down dashboard goes to GitHub.
+# So we ignore everything first, then let back in only what we want.
+# Even a careless `git add -A` cannot stage anything else.
+#
+# Git rule: a file cannot come back if its parent folder is ignored,
+# so each parent folder is let back in one level at a time.
+
+# 1. Ignore everything at the top level.
+/*
+
+# 2. Let back in the top-level files we want.
+!/.gitignore
+!/README.md
+
+# 3. topdown/: only site/ and app_data/.
+!/topdown/
+/topdown/*
+!/topdown/site/
+!/topdown/app_data/
+
+# 4. tools/: only topdown_dashboard/ (new folders here stay ignored too).
+!/tools/
+/tools/*
+!/tools/topdown_dashboard/
+
+# 5. Always ignored, anywhere (even inside the folders let in above).
+.DS_Store
+__pycache__/
+*.pyc
+node_modules/
+.wrangler/
+.env*
+.dev.vars*
+
+# 6. Private words and codes for the checks. Stays on this computer only.
+#    private_local.example.json shows its format and is shared.
+/tools/topdown_dashboard/private_local.json

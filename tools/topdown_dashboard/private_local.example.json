@@ -1,0 +1,6 @@
+{
+  "_about": "Example only. Copy to private_local.json (git-ignored) and put the real values there. Read by build_data.py and tests/test_build_data.py.",
+  "forbidden_words": ["someone's name", "a family name", "a school name", "a project name", "a word with a trailing space "],
+  "forbidden_model_codes": ["0000", "1111"],
+  "world_column_aliases": {"0000": ["Model name as published", "all"]}
+}

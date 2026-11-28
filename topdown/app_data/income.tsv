@@ -1,0 +1,181 @@
+use	income_min_yen	age_group	tenure	home_type	households_at_or_above	source_table
+count	0	under 25	owner	all	67600	45-2
+count	1000000	under 25	owner	all	46600	45-2
+count	1500000	under 25	owner	all	41100	45-2
+count	2000000	under 25	owner	all	36700	45-2
+count	3000000	under 25	owner	all	21800	45-2
+count	4000000	under 25	owner	all	12100	45-2
+count	5000000	under 25	owner	all	6400	45-2
+count	7000000	under 25	owner	all	2300	45-2
+count	10000000	under 25	owner	all	500	45-2
+count	15000000	under 25	owner	all	200	45-2
+count	20000000	under 25	owner	all	100	45-2
+count	0	under 25	renter	all	1781900	45-2
+count	1000000	under 25	renter	all	1144700	45-2
+count	1500000	under 25	renter	all	976500	45-2
+count	2000000	under 25	renter	all	844400	45-2
+count	3000000	under 25	renter	all	371300	45-2
+count	4000000	under 25	renter	all	113500	45-2
+count	5000000	under 25	renter	all	46300	45-2
+count	7000000	under 25	renter	all	12400	45-2
+count	10000000	under 25	renter	all	2900	45-2
+count	15000000	under 25	renter	all	700	45-2
+count	20000000	under 25	renter	all	400	45-2
+count	0	25 to 34	owner	all	868200	45-2
+count	1000000	25 to 34	owner	all	860800	45-2
+count	1500000	25 to 34	owner	all	855600	45-2
+count	2000000	25 to 34	owner	all	845900	45-2
+count	3000000	25 to 34	owner	all	810200	45-2
+count	4000000	25 to 34	owner	all	727600	45-2
+count	5000000	25 to 34	owner	all	582100	45-2
+count	7000000	25 to 34	owner	all	278800	45-2
+count	10000000	25 to 34	owner	all	68700	45-2
+count	15000000	25 to 34	owner	all	11100	45-2
+count	20000000	25 to 34	owner	all	3000	45-2
+count	0	25 to 34	renter	all	4026400	45-2
+count	1000000	25 to 34	renter	all	3943500	45-2
+count	1500000	25 to 34	renter	all	3869500	45-2
+count	2000000	25 to 34	renter	all	3755300	45-2
+count	3000000	25 to 34	renter	all	3211200	45-2
+count	4000000	25 to 34	renter	all	2255800	45-2
+count	5000000	25 to 34	renter	all	1393500	45-2
+count	7000000	25 to 34	renter	all	527200	45-2
+count	10000000	25 to 34	renter	all	133100	45-2
+count	15000000	25 to 34	renter	all	18900	45-2
+count	20000000	25 to 34	renter	all	5200	45-2
+count	0	35 to 44	owner	all	3147900	45-2
+count	1000000	35 to 44	owner	all	3119900	45-2
+count	1500000	35 to 44	owner	all	3098800	45-2
+count	2000000	35 to 44	owner	all	3068600	45-2
+count	3000000	35 to 44	owner	all	2972700	45-2
+count	4000000	35 to 44	owner	all	2759700	45-2
+count	5000000	35 to 44	owner	all	2373800	45-2
+count	7000000	35 to 44	owner	all	1389600	45-2
+count	10000000	35 to 44	owner	all	487900	45-2
+count	15000000	35 to 44	owner	all	106400	45-2
+count	20000000	35 to 44	owner	all	37500	45-2
+count	0	35 to 44	renter	all	3133600	45-2
+count	1000000	35 to 44	renter	all	3050900	45-2
+count	1500000	35 to 44	renter	all	2967800	45-2
+count	2000000	35 to 44	renter	all	2853900	45-2
+count	3000000	35 to 44	renter	all	2492600	45-2
+count	4000000	35 to 44	renter	all	1989300	45-2
+count	5000000	35 to 44	renter	all	1436900	45-2
+count	7000000	35 to 44	renter	all	660800	45-2
+count	10000000	35 to 44	renter	all	204200	45-2
+count	15000000	35 to 44	renter	all	45900	45-2
+count	20000000	35 to 44	renter	all	15700	45-2
+count	0	45 to 54	owner	all	5770300	45-2
+count	1000000	45 to 54	owner	all	5684100	45-2
+count	1500000	45 to 54	owner	all	5625200	45-2
+count	2000000	45 to 54	owner	all	5541600	45-2
+count	3000000	45 to 54	owner	all	5301600	45-2
+count	4000000	45 to 54	owner	all	4889500	45-2
+count	5000000	45 to 54	owner	all	4277400	45-2
+count	7000000	45 to 54	owner	all	2852200	45-2
+count	10000000	45 to 54	owner	all	1202300	45-2
+count	15000000	45 to 54	owner	all	275400	45-2
+count	20000000	45 to 54	owner	all	97700	45-2
+count	0	45 to 54	renter	all	3478200	45-2
+count	1000000	45 to 54	renter	all	3346100	45-2
+count	1500000	45 to 54	renter	all	3217500	45-2
+count	2000000	45 to 54	renter	all	3056200	45-2
+count	3000000	45 to 54	renter	all	2595300	45-2
+count	4000000	45 to 54	renter	all	2051500	45-2
+count	5000000	45 to 54	renter	all	1529000	45-2
+count	7000000	45 to 54	renter	all	787700	45-2
+count	10000000	45 to 54	renter	all	257700	45-2
+count	15000000	45 to 54	renter	all	51200	45-2
+count	20000000	45 to 54	renter	all	20500	45-2
+count	0	55 to 64	owner	all	6533500	45-2
+count	1000000	55 to 64	owner	all	6277600	45-2
+count	1500000	55 to 64	owner	all	6103800	45-2
+count	2000000	55 to 64	owner	all	5881400	45-2
+count	3000000	55 to 64	owner	all	5304000	45-2
+count	4000000	55 to 64	owner	all	4558500	45-2
+count	5000000	55 to 64	owner	all	3755800	45-2
+count	7000000	55 to 64	owner	all	2429400	45-2
+count	10000000	55 to 64	owner	all	1114600	45-2
+count	15000000	55 to 64	owner	all	323700	45-2
+count	20000000	55 to 64	owner	all	126100	45-2
+count	0	55 to 64	renter	all	2694900	45-2
+count	1000000	55 to 64	renter	all	2518600	45-2
+count	1500000	55 to 64	renter	all	2332200	45-2
+count	2000000	55 to 64	renter	all	2126700	45-2
+count	3000000	55 to 64	renter	all	1660600	45-2
+count	4000000	55 to 64	renter	all	1225000	45-2
+count	5000000	55 to 64	renter	all	875200	45-2
+count	7000000	55 to 64	renter	all	470600	45-2
+count	10000000	55 to 64	renter	all	173600	45-2
+count	15000000	55 to 64	renter	all	43400	45-2
+count	20000000	55 to 64	renter	all	18500	45-2
+count	0	65 or more	owner	all	16947300	45-2
+count	1000000	65 or more	owner	all	15967300	45-2
+count	1500000	65 or more	owner	all	14609200	45-2
+count	2000000	65 or more	owner	all	12587800	45-2
+count	3000000	65 or more	owner	all	8274200	45-2
+count	4000000	65 or more	owner	all	5082000	45-2
+count	5000000	65 or more	owner	all	3215700	45-2
+count	7000000	65 or more	owner	all	1520200	45-2
+count	10000000	65 or more	owner	all	605400	45-2
+count	15000000	65 or more	owner	all	215300	45-2
+count	20000000	65 or more	owner	all	109700	45-2
+count	0	65 or more	renter	all	3979800	45-2
+count	1000000	65 or more	renter	all	3404500	45-2
+count	1500000	65 or more	renter	all	2504100	45-2
+count	2000000	65 or more	renter	all	1716700	45-2
+count	3000000	65 or more	renter	all	806300	45-2
+count	4000000	65 or more	renter	all	396100	45-2
+count	5000000	65 or more	renter	all	212500	45-2
+count	7000000	65 or more	renter	all	88300	45-2
+count	10000000	65 or more	renter	all	34800	45-2
+count	15000000	65 or more	renter	all	15200	45-2
+count	20000000	65 or more	renter	all	8400	45-2
+share_base	0	all	owner	all	33478100	175-1
+share_base	0	all	owner	house	26880700	175-1
+share_base	0	all	owner	apartment	6303500	175-1
+share_base	1000000	all	owner	all	32076200	175-1
+share_base	1000000	all	owner	house	25691000	175-1
+share_base	1000000	all	owner	apartment	6112800	175-1
+share_base	1500000	all	owner	all	30432900	175-1
+share_base	1500000	all	owner	house	24287900	175-1
+share_base	1500000	all	owner	apartment	5894400	175-1
+share_base	2000000	all	owner	all	28038700	175-1
+share_base	2000000	all	owner	house	22267800	175-1
+share_base	2000000	all	owner	apartment	5547900	175-1
+share_base	3000000	all	owner	all	22730800	175-1
+share_base	3000000	all	owner	house	17878200	175-1
+share_base	3000000	all	owner	apartment	4682400	175-1
+share_base	4000000	all	owner	all	18057900	175-1
+share_base	4000000	all	owner	house	14066500	175-1
+share_base	4000000	all	owner	apartment	3864100	175-1
+share_base	5000000	all	owner	all	14231200	175-1
+share_base	5000000	all	owner	house	10957500	175-1
+share_base	5000000	all	owner	apartment	3176300	175-1
+share_base	7000000	all	owner	all	8482400	175-1
+share_base	7000000	all	owner	house	6341400	175-1
+share_base	7000000	all	owner	apartment	2081800	175-1
+share_base	10000000	all	owner	all	3484200	175-1
+share_base	10000000	all	owner	house	2475000	175-1
+share_base	10000000	all	owner	apartment	980700	175-1
+share_base	15000000	all	owner	all	933600	175-1
+share_base	15000000	all	owner	house	641600	175-1
+share_base	15000000	all	owner	apartment	281400	175-1
+share_base	20000000	all	owner	all	374800	175-1
+share_base	20000000	all	owner	house	260300	175-1
+share_base	20000000	all	owner	apartment	109200	175-1
+share_base	0	all	renter	all	19177400	49-1 minus 175-1
+share_base	0	all	renter	house	1260700	49-1 minus 175-1
+share_base	0	all	renter	apartment	17125100	49-1 minus 175-1
+share_base	3000000	all	renter	all	11158000	49-1 minus 175-1
+share_base	3000000	all	renter	house	694700	49-1 minus 175-1
+share_base	3000000	all	renter	apartment	10006200	49-1 minus 175-1
+share_base	5000000	all	renter	all	5499400	49-1 minus 175-1
+share_base	5000000	all	renter	house	374200	49-1 minus 175-1
+share_base	5000000	all	renter	apartment	4890500	49-1 minus 175-1
+share_base	7000000	all	renter	all	2549600	49-1 minus 175-1
+share_base	7000000	all	renter	house	195300	49-1 minus 175-1
+share_base	7000000	all	renter	apartment	2249900	49-1 minus 175-1
+share_base	10000000	all	renter	all	807300	49-1 minus 175-1
+share_base	10000000	all	renter	house	73600	49-1 minus 175-1
+share_base	10000000	all	renter	apartment	705000	49-1 minus 175-1

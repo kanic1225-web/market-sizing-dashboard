@@ -1,0 +1,552 @@
+# Market sizing dashboard: data, engine, Worker (stage 1) and interface (stage 2)
+
+The public dashboard: the data tabs, the calculation engine, the Worker that serves
+`/api/data`, and the interface in `topdown/site/dist/` (see "Interface" below).
+Sections: Overview, Top-down, Bottom-up (not done yet), Comparison, Sources. Top-down and
+Comparison each end with a "Limits" page (the method's weak points, from the `limits` tab).
+
+The page is public. Nothing in `topdown/site/dist/` or `topdown/app_data/` names the car
+being sized, a person, the university or the project. The car is "the car"; the model it
+replaces is "the petrol model it replaces". Comparison cases are named as in the public
+statistics they come from (Macan, Abarth, Dodge Charger, the model rows of the German
+table), and only in the `comparison_cases`, `comparison_series` and `sources` tabs (plus the
+note of one comparison setting). The yearly sales in Japan of the petrol model it replaces are
+the series `japan_petrol_model` (model "The petrol model it replaces"); the maker's name appears
+only in that source's credit line. The interface code names none of them: case names on screen
+come from the data. The tests check this.
+
+## Files
+
+| Path | What |
+|---|---|
+| `tools/topdown_dashboard/build_data.py` | Builds the tabs and the snapshot from local files (stdlib only) |
+| `tools/topdown_dashboard/copy_map.py` | Copies the charger map's data into `topdown/site/dist/map/` (stdlib only) |
+| `tools/topdown_dashboard/print_funnel.mjs` | Prints the funnel table (default filters, or JSON filters as argument) |
+| `tools/topdown_dashboard/tests/` | `test_build_data.py`, `test_sources_terms.py` (unittest); `engine.test.mjs`, `engine_steps.test.mjs`, `methods.test.mjs`, `provenance.test.mjs`, `search.test.mjs`, `worker.test.mjs`, `ui.test.mjs` (node --test) |
+| `topdown/app_data/<tab>.tsv` | One tidy table per tab, ready to paste into a Google Sheet |
+| `topdown/site/dist/data/snapshot.json` | The same tabs as one JSON document (fallback) |
+| `topdown/site/dist/js/engine.js` | Calculation engine, ES module, no dependencies, no DOM |
+| `topdown/site/src/sheet_data.js` | CSV parser and sheet loader (used by the Worker and tests) |
+| `topdown/site/src/worker.js` | Worker `market-sizing`: static files + `GET /api/data` (exports only the handler) |
+| `topdown/site/src/api.js` | The `/api/data` logic (`apiData`, cache), imported by the Worker and the tests |
+| `topdown/site/dist/index.html`, `css/`, `js/` | The interface (stage 2), see below |
+| `topdown/site/dist/map/` | `map_data.json` and `buildings.bin`, copied by `copy_map.py` |
+| `topdown/site/wrangler.jsonc` | Worker config (main script + static assets) |
+
+## Build and test
+
+From the project folder:
+
+```
+python3 -I tools/topdown_dashboard/build_data.py            # about 1 s
+node tools/topdown_dashboard/print_funnel.mjs               # default funnel table
+python3 -I tools/topdown_dashboard/copy_map.py              # map data for the Charging page
+node --test tools/topdown_dashboard/tests/*.test.mjs        # 81 Node tests
+cd tools/topdown_dashboard && python3 -I -m unittest discover -s tests -p "test_*.py"   # 31 tests, about 5 s
+cd topdown/site && npx -y wrangler@4 dev                    # run it locally
+```
+
+(`node --test <folder>` does not pick up `.mjs` files on Node 26; pass the glob.)
+
+`build_data.py` options: `--root DIR` (project folder), `--out-root DIR` (write `topdown/`
+under another folder, used by the tests), `--date YYYY-MM-DD` (the snapshot's `built_at`).
+The build is deterministic apart from `built_at`.
+
+Inputs read (never changed): `housing_income/sheet_export/data_households.tsv`,
+`parking_weight/mlit_2023_mechanical_parking_share.csv`,
+`charging/mlit_2023_condo_ev_charger_share.csv`, `parking_weight/at_parking/{spaces,index,lot_buildings}.csv`
+(through `tools/parking_scraper/export_sheet_rows.py`, so the lots are exactly the rows of the
+parking sheet), `charging/site/build_report.txt`, `comparison/kba_porsche_models.csv`,
+`comparison/SOURCES.md` (the worldwide table, and a text check for every press figure).
+
+One more local file: `tools/topdown_dashboard/private_local.json`. It is not in git. It holds the
+words and model codes that must never appear in the public files (the tests read their block
+list from it) and one column label the build needs. `private_local.example.json` shows the
+format. Without the file the build stops with a clear message and the two private-word tests
+are skipped.
+
+Worker check without deploying: `cd topdown/site && npx -y wrangler@4 deploy --dry-run --outdir <tmp>`.
+Deploy (not done in stage 1): `cd topdown/site && npx -y wrangler@4 deploy`.
+
+## Data contract
+
+The snapshot and `/api/data` have this shape:
+
+```
+{ "schema": 1, "built_at": "2026-11-28",       // built_at only in the snapshot
+  "tabs": { "<tab>": [ { "<column>": value, ... }, ... ], ... },
+  "source": "snapshot" | "sheet",               // added by the Worker
+  "reason": "...",                              // only with source = snapshot
+  "fetched_at": "2026-11-28T00:00:00.000Z" }    // only with source = sheet
+```
+
+Cell values: empty = `null`; `TRUE`/`FALSE` = boolean; numbers (thousands separators and a
+trailing `%` allowed: `"1,800"` = 1800, `"36.30%"` = 0.363) = number; anything else = text.
+The same rule is used by `build_data.py` (`convert_cell`) and the Worker (`convertCell`).
+
+`step_figures` and `limits` are optional: the Worker reads each when the sheet has it and
+leaves it out on its own (not an error) when it is missing, has a missing column or a bad value;
+the step pages then show no reference figures, the Limits pages show "No limits are listed".
+Optional columns of required tabs: `steps.help`, `steps.menu_label`, `comparison_series.used`,
+`comparison_series.note` (missing = empty). Every other tab must have all its columns (extra columns are ignored, empty header cells are
+dropped). The Worker rejects the sheet (and serves the snapshot) if a tab is missing, a
+column is missing, or `dataFromTabs` finds a required value missing or not a number.
+
+When the tabs are kept in a Google Sheet: keep the tab names and header row as they are;
+format the share cells as plain numbers with all decimals (the CSV export sends the
+displayed text, so a cell shown as `0.91` is read as 0.91); percent display is fine
+(`36.30%` is read as 0.363, but then only the shown decimals survive).
+
+### settings (key, value, note)
+
+| key | default | unit / meaning |
+|---|---|---|
+| all_households | 55,665,000 | all main households in Japan (table 49-1 total) |
+| all_households_houses | 29,319,400 | households in a house; used only when the income step is off |
+| share_apartments_with_parking | 1450/1589 = 0.91252 | condos with any parking |
+| mech_share | 19.9/65.7 = 0.30289 | mechanical share of condo parking spaces |
+| own_charger_share | 0.057 | condos with their own charger (90/1,589 = 5.66%, typed as 5.7% like the sheet) |
+| houses_pass_share | 1 | houses that can park and charge |
+| flat_spaces_pass_share | 1 | flat and self-drive spaces that take the car |
+| income_alpha_above_top | 2.8354637077730165 | curve exponent above 20,000,000 yen |
+| default_income_yen | 20,000,000 | viewer default |
+| default_age_groups | `under 25\|25 to 34\|35 to 44` | `\|`-separated age groups |
+| default_charger_distance_m | 500 | metres |
+| default_count_dealers | TRUE | |
+| default_parking_rule | any | `any`, `every`, `every_size` (labels also accepted) |
+| default_lot_areas | all | `all` or `\|`-separated area groups |
+| default_lot_buildings | housing | `all` or `\|`-separated: housing, not_housing, no_label |
+| default_car_weight_kg / width_mm / length_mm / height_mm | 1750 / 1800 / 4400 / 1300 | example values, not a real car |
+| petrol_sales_per_year_japan | 1,263.25 | yearly sales in Japan of the petrol model the car replaces: the average of the `japan_petrol_model` rows that are used (2017 to 2020: 1,374, 1,266, 997, 1,416), worked out by `build_data.py`, never typed; empty = Comparison shows per 100 petrol cars only (no viewer input) |
+| japan_keep_rate | empty | Macan keep rate in Japan; empty = no Japan adjustment |
+| supply_cap_per_year | empty | cars a year; empty = no cap |
+| years_buyer_keeps_car | 7.2 | our assumption (no source); households / years = cars a year on the Overview. Viewer default of the panel's "years" box (URL `yk`) |
+
+No months setting: the comparison method is per year only.
+
+All keys are required (the comparison ones may be empty).
+
+### income (use, income_min_yen, age_group, tenure, home_type, households_at_or_above, source_table)
+
+Japan only, 2023 Housing and Land Survey. `households_at_or_above` = households whose
+income is at or above `income_min_yen` (income not reported is never counted).
+
+- `use = count`: table 45-2 (job = all), one row per age group (6) x tenure (owner, renter)
+  x step (0, 1, 1.5, 2, 3, 4, 5, 7, 10, 15, 20 million yen); `home_type = all`.
+- `use = share_base`, `tenure = owner`: table 175-1 (owners, all ages), home_type all /
+  house / apartment, the same 11 steps. Used only as share bases.
+- `use = share_base`, `tenure = renter`: table 49-1 minus table 175-1 (implied renters,
+  all ages), steps 0, 3, 5, 7, 10 million yen.
+
+### parking_lots (area_group, building_group, weight_best_kg, weight_tightest_kg, width_best_mm, length_best_mm, height_best_mm, width_tightest_mm, length_tightest_mm, height_tightest_mm, lots)
+
+Anonymous: one row per distinct combination of limits, with the number of mechanical lots
+(4,932 lots, 2,429 rows). No ids, names, addresses, positions or links. "best" = the widest /
+heaviest limit among the lot's spaces, "tightest" = the narrowest / lightest (the parking
+sheet's columns F, G and P to U). Empty = the site gives no such limit. `area_group`: Tokyo 6
+central wards, Tokyo other 17 wards, Osaka, Nagoya, Yokohama. `building_group` (from PLATEAU
+building use, the sheet's column K): housing (apartment building, housing with shop or
+workshop, house), not_housing, no_label (includes all of Yokohama and lots with no building
+found). A few site typos (weights above 3,500 kg, a width of 19,520 mm) are kept, as the
+sheet keeps them.
+
+### charger_reach (distance_m, label, buildings_total, buildings_with_dealers, buildings_without_dealers, share_with_dealers, share_without_dealers)
+
+Apartment buildings in Tokyo's 23 wards with a public charger within the straight-line
+distance (100 m to 3 km), from `charging/site/build_report.txt`. The engine uses the two
+share columns (count of buildings / 311,791), not the floor-space shares.
+
+### steps (key, label, rate, low, high, strict, status, source, note, help, menu_label)
+
+The rate steps of the funnel, after the fixed steps (age, income, apartment parking, parking
+fit, apartment charging, houses), applied one after the other in tab order. Each row gives a
+step: its rate (start), optional low / high / strict marks, its page `top-down/<key with ->`,
+its row in the step table, its rate filter in the panel (address parameter = the key), its
+question mark and its reference-figure chart (`step_figures`). Renaming a step is a change of
+`label` (and `menu_label`); adding one is a new row (plus its sources in `STEP_SOURCES` of
+`build_data.py`). Keys are snake_case and may not repeat a fixed step's key.
+
+Today one row: `two_cars` "Keeps two or more cars" (sidebar "Two or more cars"): 0.369 (low
+0.094, high 0.408). The car is usually an extra car, so the households that count are the ones
+that keep more than one. `help` = one plain sentence for the step page and its question mark;
+`menu_label` = a shorter sidebar label. `status` `placeholder` would make the Overview flag the
+top-down result. The steps "Open to an electric car" (whether buyers accept an electric car is
+what the comparison method measures) and "Owns a car" were removed; links that still carry
+their parameters (`ev`, `owns`, `off=open_to_ev`, `off=owns_car`) load and ignore them.
+
+### comparison_cases (key, label, market, role, electric_sales, electric_period, petrol_sales, petrol_period, keep_rate, note, source)
+
+| key | role | electric / petrol | keep rate |
+|---|---|---|---|
+| macan_germany | high | 6,245 (2025) / 7,275 (2023) | 85.8% |
+| abarth_europe | low | 1,030 (Jan-Jun 2025) / 4,867 (Jan-Jun 2024) | 21.2% |
+| macan_worldwide | adjust | 45,367 (2025) / 87,355 (2023) | 51.9% |
+| dodge_charger_us | warning | 7,421 (2025) / 120,880 (2023, Charger + Challenger) | 6.1% |
+
+`role`: high / low set the range (exactly one of each is required); adjust is used only for
+the Japan adjustment; warning is shown but never in the range (`context` is also accepted
+for future rows). The engine recomputes the keep rate from the two sales cells when both are
+numbers and uses `keep_rate` only when one is empty. The JAIA Abarth-in-Japan figures are
+not used.
+
+### comparison_series (key, group, market, model, fuel, year, period, months, sales, source)
+
+The tables behind the detail views, cut to what the comparison pages need. `group`:
+- `germany_registrations`: KBA FZ 10, the Macan rows and the make total ("All models") only,
+  2022 to 2025 (Jan-Dec) and 2026 (Jan-Oct, `months` = 10); fuel all / electric (BEV
+  column) / not_electric (all minus electric).
+- `worldwide_deliveries`: the delivery table in `comparison/SOURCES.md`, the Macan columns and
+  the total only (2021 to 2025, blank cells left out, not zero).
+- `dodge_us`, `abarth_europe`: the press figures (each checked to appear in SOURCES.md).
+- `japan_petrol_model`: yearly deliveries in Japan of the petrol model it replaces, 2016 to 2020
+  (car maker's annual reports, the last section of `comparison/SOURCES.md`; each figure checked
+  there). Column `used` = FALSE for 2016 (it includes the older type; `note` = "Older type", the
+  short reason shown on the chart). The setting `petrol_sales_per_year_japan` is the average of
+  the used rows. Keys `jp_petrol_model_<year>`.
+
+Optional columns `used` (empty = TRUE) and `note`. Keys look like `de_macan_electric_2025`, `de_macan_all_2026_jan_oct`,
+`world_macan_petrol_2023`, `us_dodge_charger_electric_2026_jan_sep`, `eu_abarth_all_2025_h1`.
+
+### sources (key, name, used_for, credit_line, licence, url, used_in, terms_name, terms_url, commercial_use, condition, terms_checked)
+
+Credit lines as required by the SOURCES.md files (housing survey, condo survey, PLATEAU,
+Tokyo chargers, census boundaries of the map, KBA with "data edited"), plus the tax agency
+salary table, the parking listings, the delivery releases, the Abarth and Dodge press reports,
+the car maker's annual reports (deliveries in Japan), and the two sources of the two-car step
+(credit lines in Japanese, kept exactly).
+- `name`: plain English name shown on the Sources page.
+- `url`: from the SOURCES.md files (the step sources: the e-Stat table and the JAMA report).
+  Empty when there is no public link (the parking limits we collected ourselves).
+- `used_in`: where the interface uses the source, `route#element; route#element`, for example
+  `top-down/income#histogram; top-down/overview#step-income`. Routes and element keys are
+  listed in `topdown/site/dist/js/registry.js`. The column is built from the `USED_IN` table in
+  `build_data.py` (one row per element with the sources whose data it shows; a result that sums
+  up the whole funnel is claimed by the household counts it starts from, the other sources lead
+  to it through their own steps). `ui.test.mjs` checks that every target exists and that every
+  data-driven element is claimed by at least one source. Filters in the panel are claimed on
+  the page whose panel shows them (for example `top-down/two-cars#filter-two-cars`). The rows of
+  the rate steps are built from `STEPS`, `STEP_SOURCES` and `STEP_FIGURES` (`step_used_in`).
+
+Terms of use (shown in the "Terms of use" table of the Sources page; in `build_data.py`
+`SOURCE_TERMS`, every source must have a row):
+- `terms_name`: the licence or terms that apply; `terms_url`: link to them (empty when none are published).
+- `commercial_use`: exactly one of `Allowed` (the terms say so), `Not addressed` (terms exist but are
+  silent, or none are published), `Quoted figures only` (press and survey reports: single published
+  figures quoted with the source named, no tables or charts copied). Anything else is a `DataError`
+  (the Worker then serves the snapshot).
+- `condition`: what we do to follow the terms; `terms_checked`: `YYYY-MM-DD`, the day we read them.
+- The two rows from the car maker's newsroom (worldwide deliveries, deliveries in Japan): terms
+  "Porsche Newsroom terms and conditions", `Quoted figures only`, condition "The site says its
+  content is meant for journalists and not for commercial use. We quote only published figures
+  and name the source."
+
+### step_figures (step, label, value, population, year, source) — optional
+
+Reference figures of each rate step's page, drawn as a small bar chart in our own design with
+the step's low / start / high marks. `value` is a share; `source` is a key of the sources tab.
+- `two_cars`: top fifth by income (from about 7.8M yen), all households 36.9% and car owners
+  43.5%; all car owners 30.5%; all households in Tokyo's 23 wards 9.4% (JAMA fiscal 2025, pages
+  1 to 4); households of two or more people with two or more cars, Japan 40.8% and Tokyo's wards
+  4.1% (2014 survey, regional table 25).
+
+### limits (method, order, title, text, effect, where) — optional
+
+The weak points of each method, shown on its Limits page (Top-down 12 rows, Comparison 9;
+Bottom-up none). `method`: `top-down` or `comparison`. `effect`: `too_high`, `too_low` or
+`either` (tag "Makes the result too high", "Makes the result too low", "Could go either way").
+`where`: zero or more jump targets in the form of the sources' `used_in` (`route#element; ...`),
+shown as "See it" links that jump and highlight like the Sources page; `ui.test.mjs` checks every
+target exists. `text` may hold `{setting_key}` (today `{years_buyer_keeps_car}`): the page puts
+in that setting's value, so the text cannot go stale.
+
+## Worker
+
+`src/worker.js` exports only the fetch handler: `wrangler dev` refuses a main module with other
+named exports, so the logic and its exports for the tests live in `src/api.js`.
+
+`wrangler.jsonc`: `main` = `src/worker.js`, `assets.directory` = `./dist`,
+`assets.binding` = `ASSETS`, `assets.run_worker_first` = `["/api/*"]` (checked against the
+Cloudflare static-assets binding docs; a wrangler 4.169 dry run accepts it), `vars.SHEET_ID`.
+
+`GET /api/data`:
+- `SHEET_ID` empty: the snapshot, `source: "snapshot"`, reason "SHEET_ID is not set".
+- `SHEET_ID` set: every tab from
+  `https://docs.google.com/spreadsheets/d/<id>/gviz/tq?tqx=out:csv&headers=1&sheet=<tab>`
+  (`headers=1` added so gviz never merges rows into the header). Parsed, checked, cached per
+  isolate for 300 s, `source: "sheet"`, `fetched_at`. The sheet must be shared as "anyone
+  with the link can view".
+- Any failure (network, HTTP error, a web page instead of CSV = not public, missing tab,
+  missing column, bad number): the snapshot with `source: "snapshot"` and a short `reason`;
+  the sheet is retried after 60 s. gviz answers an unknown tab name with the first tab, so a
+  missing tab is caught by the column check.
+- Other `/api/*` paths: 404; non-GET on `/api/data`: 405. Everything else: static files.
+- Response `Cache-Control: public, max-age=60`. `dist/_headers` gives `/data/*` 300 s.
+
+## Engine (`topdown/site/dist/js/engine.js`)
+
+All numbers are full precision. Use `roundTo100(x)` for display only. The sheet shows a
+step's change as the difference of the two rounded totals (`roundTo100(after) -
+roundTo100(before)`); the engine's `change` is the exact difference.
+
+Constants: `SCHEMA`, `TAB_COLUMNS`, `OPTIONAL_TAB_COLUMNS` (`step_figures`, `limits`), `REQUIRED_SETTINGS`, `AGE_GROUPS`, `PARKING_RULES`
+(`{any, every, every_size}` -> label), `BASE_STEPS` (the fixed steps, `[{key, label, branch}]`),
+`LIMIT_METHODS`, `LIMIT_EFFECTS` (effect -> tag text), `DataError`.
+`funnelSteps(data)` -> every step in order (`BASE_STEPS` then the steps tab, each with `rateStep`);
+`rateStepKeys(data)` -> the steps tab's keys.
+
+### Loading
+
+- `validateTabs(input)` -> tabs; throws `DataError`.
+- `dataFromTabs(input)` -> `data`. `input` = the snapshot / API JSON or its `tabs` object.
+  Throws `DataError` with a short reason when anything required is missing or not a number.
+- `defaultFilters(data)` -> filters object (below), from the settings tab.
+- `parseRule(ruleOrLabel)` -> `"any" | "every" | "every_size"`.
+- `parseUsedIn(text)` -> `[{ route, element }]` (the sources tab's `used_in`); `data.sources[i].usedIn`.
+- `stepFigures(data, step)` -> the `step_figures` rows of one step (`[]` when the tab is missing).
+- `limitsOf(data, method)` -> the `limits` rows of one method, in order: `{ method, order, title,
+  text, effect, where: [{ route, element }] }` (`[]` when the tab is missing).
+
+### Top-down
+
+`computeFunnel(data, filters)`; every field optional (missing = default):
+
+```
+{ incomeYen: 20000000, ages: ["under 25", ...] | "all",
+  car: { weightKg, widthMm, lengthMm, heightMm },
+  parkingRule: "any" | "every" | "every_size",
+  lotAreas: "all" | [area_group...], lotBuildings: "all" | [building_group...],
+  chargerDistanceM: 500, countDealers: true,
+  steps: { age, income, apt_parking, apt_parking_fits, apt_charging, houses_pass, <rate step keys>: boolean },
+         // "afford" (the old key of the income step) is still accepted; unknown keys are ignored
+  rates: { <rate step key>: number | "rate" | "low" | "high" | "strict" },
+  overrides: { shareApartmentsWithParking, mechShare, ownChargerShare, housesPassShare, flatSpacesPassShare } }
+```
+
+Returns:
+
+```
+{ start: { key: "all", label, households },
+  steps: [ { key, label, branch: "all"|"apartment"|"house", rateStep, on, before, after, change,
+             shareKept, rate, status } ],            // order = funnelSteps(data)
+  result: { key: <last step key>, label, households },
+  branches: { houses: { afford, pass },
+              apartments: { afford, withParking, parkingFits, publicCharger, ownCharger, pass },
+              canParkCharge },
+  income: householdsAtOrAbove(...) result | null (age and income steps both off),
+  gap: { households, step: "age" | "income" | null },  // income or age not recorded
+  params: { shareApartmentsWithParking, mechShare, ownChargerShare, housesPassShare,
+            flatSpacesPassShare, stepRates: { <key>: rate }, parkingRule,
+            lotFail: { share, failLots, baseLots } | null, chargerShare: number | null },
+  filters }                                           // the filters actually used
+```
+
+Each step's `before` is the previous step's `after` (the waterfall). `rate` is the share the
+step applies (null when off); for `apt_parking_fits` it is `mech x (1 - lotFail) + (1 - mech)
+x flat`, for `apt_charging` `charger + (1 - charger) x own`.
+
+Helpers for the detail tabs:
+
+- `householdsAtOrAbove(data, incomeYen, { ages, alphaTop })` -> `{ incomeYen, ages, owners,
+  renters, total, houses, apartments, other, byAge: { [age]: { owners, renters, total,
+  houses, apartments, other } } }`.
+- `incomeEquation(data, incomeYen, { ages, alphaTop })` -> the variables of
+  `households at or above X = households at the step below x (step below / X) ^ alpha`:
+  `{ incomeYen, ages, case: "step"|"between"|"first"|"top", below, above (each { yen, owners,
+  renters, total } or null), owners / renters: { value, method, alpha }, total: { value, alpha
+  (effective, for the summed series) }, alphaTop: { value, fromSettings, note } }`. "step" = read
+  from the survey (no curve); "first" = below the first step above 0 (straight line); "top" =
+  above the last step (alpha from the settings tab). Its total equals `householdsAtOrAbove`.
+- Age and income steps: age = the ticked groups at any income (the income line 0); income =
+  of those, the households at or above the line. Age off = all six groups; income off = line 0;
+  both off = all households pass (split by table 49-1). `gap.households` = all households minus
+  the households with a known income and age (3,235,400); they drop at the first of the two
+  steps that is on (`gap.step`). Defaults (example car 1,750 kg): 55,665,000 -> 13,025,600 -> 61,900 -> 59,100 with parking ->
+  56,800 parking takes the car (425 of 1,591 lots fail) -> 40,800 can park and charge -> 15,046.4
+  keep two or more cars (shown 15,000).
+- `incomeDistribution(data, { ages })` -> `{ bands: [{ minYen, maxYen|null, owners, renters,
+  households }], alphas: [{ fromYen, toYen|null, alpha }], total }`.
+- `lotFailShare(data, car, rule, { areas, buildings })` -> `{ share, failLots, baseLots }`
+  (defaults: all areas, housing).
+- `lotPassCurve(data, { by: "weight"|"width", values, car, rule, areas, buildings })` ->
+  `[{ value, passShare, failShare, baseLots }]` (defaults: weights 1,000 to 3,000 by 50 with
+  rule any; widths 1,600 to 2,200 by 10 with rule every_size).
+- `lotGroups(data)` -> `{ areas: {name: lots}, buildings: {name: lots} }`.
+- `chargerShare(data, distanceM, countDealers)` -> share; `chargerTable(data)` -> rows.
+
+### Comparison
+
+`computeComparison(data, { japanKeepRate, petrolSalesPerYear, supplyCapPerYear })`
+(defaults from settings; null / empty = not known) returns:
+
+```
+{ cases: [ { key, label, market, role, electricSales, electricPeriod, petrolSales,
+             petrolPeriod, keepRate, note, source, setsRange } ],
+  low:  { key, label, keepRate },
+  high: { key, label, keepRateUnadjusted, keepRate, adjustedForJapan },
+  adjust: { key, label, keepRate }, japanKeepRate, japanFactor,      // factor null when no input
+  range: { low, high, swapped },          // min and max of low case and high case used
+  warning: [ { key, label, keepRate, note, afterReturn: { before, after, period, change } } ],
+  afterLaunch: { perMonthFirst, perMonthSecond, firstPeriod, secondPeriod, change },
+  per100: { perYear: { low, high } },     // per 100 petrol cars a year
+  cars: null | { petrolSalesPerYear, supplyCapPerYear, perYear: { low, high },
+                 uncapped: { perYear }, capped: { low, high } },
+  unit: "cars per 100 petrol cars a year" | "cars a year", status: "per_100" | "cars" }
+```
+
+Per year only (no `window`, no `monthsCounted`). Defaults give 21.2 to 85.8 per 100 petrol cars
+a year (shown 21 to 86) and, with the starting number 1,263.25 from the settings, 267.3 to
+1,084.4 cars a year (shown 267 to 1,084); with sales of 600 a year, 127 to 515; a cap of 300 holds
+the high end. `startingNumber(data)` -> `{ rows: [{ key, year, sales, used, note }], average,
+years: [first, last] used, value }` (the `japan_petrol_model` series behind the setting). `comparisonSeries(data, { group, market, model, fuel })` filters the series;
+`defaultComparisonInputs(data)` gives the inputs from settings.
+
+### Overview
+
+`computeOverview(data, { topDown: filters, comparison: inputs })` -> `{ methods: [
+{ key: "top_down", status: "ok"|"placeholder", placeholderSteps, unit: "households", value,
+resultLabel }, { key: "bottom_up", status: "not done yet", unit: null, value: null },
+{ key: "comparison", status: "per_100"|"cars", unit, low, high,
+adjustedForJapan } ], range }`. No combined number. Option `yearsBuyerKeepsCar` (default: the setting).
+
+`range` = `computeOverviewRange(data, options)`: `{ yearsBuyerKeepsCar, unit: "cars a year", lanes: [
+top_down { status "ok"|"needs_years", households { value }, value },
+comparison { status "cars"|"needs_sales", low, high, capped, supplyCap, petrolSalesPerYear, per100 },
+bottom_up { status "not done yet" } ] }`. Top-down is one value for the current filters:
+households / years (default 15,046.4 / 7.2 = about 2,090 cars a year). The Overview draws every
+method that has a result on one line of cars a year: today top-down at 2,090 and comparison as
+its range 267 to 1,084. Straight scale from zero (no note), unless one method's largest value is more than
+20 times another's (then a log scale, with the note "Log scale"); top-down is labelled above the line, comparison below, so
+the labels never collide. Bottom-up (and a comparison method without petrol sales) appear only in
+the legend under the line.
+
+## Rules chosen where the brief left a choice
+
+Income:
+- Counts: owners + renters of table 45-2 for the ticked age groups (the sheet's
+  data_byTenure). This reproduces 442,800 (the 45-2 "all ages" row says 443,600) and 3,178,300.
+- House / apartment: `houses = owners x ownerHouseShare(X) + renters x renterHouseShare(X)`,
+  same for apartments; other = total - houses - apartments. Owner shares from table 175-1 at
+  its 11 steps; renter shares from 49-1 minus 175-1 at 0, 3, 5, 7, 10 million yen. Shares are
+  national (all ages); age matters only through the owner / renter mix. This reproduces
+  every house / apartment check value exactly.
+- Shares between steps: straight line in yen between the two nearest share steps; at or
+  above the last step: that step's share (20M for owners, 10M for renters).
+- Counts between steps: the power curve is applied to the owner series and the renter
+  series separately, each summed over the ticked ages. Below 1M: straight line between 0
+  and 1M. If a step count is 0: straight line. Above 20M: `N(20M) x (20M/X)^alpha`.
+  `byAge` curves each age alone, so between steps its sum can differ slightly from the total.
+- Income step off: all 55,665,000 households pass (ages ignored), split by table 49-1
+  (29,319,400 in houses, the rest counted with apartments).
+
+Parking:
+- A limit equal to the car's value passes (the sheet's `highest < W` fails). This is what the
+  sheet export and its check counts use; the "above 1,700 kg" figures on the old slides used
+  the stricter reading.
+- any: base = lots with a weight limit; fails if the tightest weight < car weight.
+- every: same base; fails if the best weight < car weight.
+- every_size: base = lots with a weight limit and a width, length and height limit; fails
+  unless best weight >= weight and best width >= width and best length >= length and best
+  height >= height (per-lot best limits, as in the sheet export's size check; this matches
+  its counts: 284 of 1,586 housing lots for its first test car). Tightest sizes are published
+  but not used by any rule.
+- Lots with no weight limit are left out of the share. Default lots: housing, all areas.
+
+Charging: exact at table distances, straight line between them, from 0 at 0 m below 100 m,
+the 3 km value beyond 3 km. Building-count shares, Tokyo's 23 wards, used for all of Japan.
+
+Funnel order: main earner's age (`age`), income (`income`), apartment parking, parking fit,
+apartment charging, houses, then the rate steps of the steps tab (today: keeps two or more
+cars). Switching a step off makes it pass everyone (`after = before`);
+`flat_spaces_pass_share` is part of the parking-fit step.
+
+Comparison: supply cap is in cars a year. The
+Japan-adjusted high case is `germany x japanKeepRate / worldwide`; if it falls below the low
+case the range is reported as min / max with `range.swapped = true`.
+
+## Check values (engine, from local data)
+
+| check | target | engine (full precision -> shown) |
+|---|---|---|
+| 20M, all ages: afford | 442,800 | 442,800 |
+| houses | 266,100 | 266,077.2 -> 266,100 |
+| apartments + other | 176,700 | 176,722.8 -> 176,700 |
+| 20M, youngest three: afford | 61,900 | 61,900 |
+| houses / apartments | 30,100 / 30,400 | 30,138.7 / 30,429.9 -> 30,100 / 30,400 |
+| other | 1,400 | 1,331.3 -> 1,300 (the sheet's 1,400 = 61,900 - 30,100 - 30,400 of rounded values) |
+| 23.5M, all ages | about 280,300 | 280,296.6 -> 280,300 |
+| bands 15-20M / 20M+ / 10-15M | 664,600 / 442,800 / 3,178,300 | same |
+| parking loss, any rule, test weight 1,800 kg | about 2,300 | 2,361.6 exact; 59,100 -> 56,800 shown = 2,300; lotFail 428/1,591 = 0.2690 |
+| comparison keep rates | 86% / 21% / 52% | 85.84% / 21.16% / 51.93% |
+| per 100 petrol cars a year | 21 to 86 | 21.2 to 85.8 |
+| starting number (average 2017 to 2020) | 1,263 | 1,263.25 |
+| comparison, cars a year | 267 to 1,084 | 267.3 to 1,084.4 |
+| top-down result (default filters, car 1,750 kg) | about 15,000 | 15,046.4 -> 15,000; / 7.2 years = 2,090 cars a year |
+| default parking fit (1,750 kg) | any / every / every_size | 425 of 1,591 (26.7%) / 348 of 1,591 (21.9%) / 400 of 1,586 (25.2%) lots fail |
+
+## Interface (stage 2)
+
+Static files in `topdown/site/dist/`: plain HTML, CSS and JavaScript modules, no build step,
+no frameworks, no external requests (the page's Content-Security-Policy allows only its own
+origin). Charts are SVG written by `js/charts.js`; a small keyed patcher (`js/dom.js`) moves
+bars and lines smoothly when the numbers change (off with "reduce motion").
+
+| File | What |
+|---|---|
+| `index.html`, `css/app.css` | Shell: sidebar (left), page, filters panel (right); a top bar only where it holds something (the menu and Filters buttons on narrower screens); a full-width navy line at the top |
+| `js/app.js` | Data loading, address, sidebar, page mounting, highlight of jump targets |
+| `js/registry.js` | Menu, routes and the data-driven element keys of every page (no DOM code) |
+| `js/state.js` | Viewer state and the address (no DOM code) |
+| `js/format.js` | Number formats and input parsing (no DOM code) |
+| `js/filters.js`, `js/controls.js` | Filters panel (`PANEL_BY_ROUTE`: which filters each page shows) and shared controls |
+| `js/nav.js` | Sidebar (compact, on white): top-level rows with small two-tone filled icons and slate labels; groups open and close with an animated height and a rotating chevron; sub-pages are text only beside a thin guide line (a comparison case's name is in the tooltip); the current page on a soft light-grey rounded rectangle with navy semibold text. All greys are mixed from the page navy; no black |
+| `js/search.js` | Sidebar search, no DOM code: `buildIndex(data)` (pages, every registered element, the steps, the filters, the sources, the Limits rows), `search(index, query)` (case-insensitive, any part of a word, every word must match, word forms through a rough stem; pages and sections rank above body text) |
+| `js/searchbox.js` | The search field: results replace the page list while a query is typed; Up / Down / Enter / Escape; "/" or Cmd/Ctrl+K focuses it. Choosing a result uses the jump-and-highlight of the Sources links (a filter opens the panel, a source or limit row is highlighted on its page). The query is never stored, written to the address or sent |
+| `js/provenance.js` | Where a value comes from, no DOM code: `resolveProv(spec, data, state)` for the specs `el:route#element` (the sources tab's used_in, or a worked-out value: `derivedSpec`), `src:key,...` (a data row's own source), `funnel:<step>|end` (the sources of every step that is on, up to that step, plus our assumptions in them: `STEP_ASSUMPTIONS`), `cars`, `cmp`, `methods` and `as:<assumption>` (`ASSUMPTIONS`: years kept, the example car, every house passes, flat spaces take any car) |
+| `js/provcard.js` | The source card: hovering a value (300 ms), focusing a value box (each page's `data-el` boxes are tab stops; values holding a control show it when the control is focused; Tab goes into the card's links) or tapping it shows "Source" / "Sources" / "Worked out from" / "Our assumption" / "Example value", the first three items and "+ N more", each source with "See in Sources" (jump and highlight its row). Chart parts carry `data-prov` (reference-figure bars, case and series bars, starting-number bars, keep-rate pins, waterfall bars, the Overview marks); the map's own tooltip carries its source line instead. Not on the Sources and Limits pages |
+| `js/help.js` | Question-mark explanations next to hard labels (texts with numbers from the data) |
+| `js/pages_topdown.js`, `js/pages_comparison.js`, `js/pages_misc.js`, `js/pages.js` | The pages (a rate step's page is `stepPage(key)`, added for each steps-tab row by `addStepPages`; the Limits pages are `limitsPage(method)` in `pages_misc.js`) |
+| `js/map.js` | The Tokyo map (ported from `tools/charger_reach/template.html`, restyled) |
+
+Data: `fetch("/api/data")` then `dataFromTabs`; on failure `data/snapshot.json`. No data status is
+shown on the page (where the data came from is kept in `app.meta`).
+
+Address: `#/<route>?inc=&ages=&rule=&dist=&dealers=&<rate step key>=&off=&yk=&hl=` (only values
+that differ from the defaults; today the rate parameter is `two_cars`; `yk` = years a buyer
+keeps a car, state key `yearsKept`). Parameters and `off` keys of removed steps are ignored. `hl=<element>`
+highlights that element when the page opens; the Sources page's "used in" links use it (an
+element in the filters panel opens the drawer on a phone). Privacy: the car's weight and size
+stay in memory only (never in the address, storage, cookies or a request; inputs have
+autocomplete off). The comparison values are not viewer inputs: they come from the settings tab.
+
+Filters panel: it shows only the filters that change the current page. Top-down > Overview:
+all Top-down filters (income line, age groups, car weight and size, parking rule, charger
+distance, count dealers, every rate step's rate); Income: income line and age groups; Parking:
+car and rule; Charging: distance and dealers; a rate step's page: that step's rate; top-level
+Overview: years a buyer keeps a car. Other pages (Comparison, Limits, Sources) have no panel
+(it collapses). Reset
+puts back what the panel shows (on Top-down > Overview also every step switch). The income
+line is a slider from 0 to `income_slider_max_yen` in steps of `income_slider_step_yen`
+(settings tab; the survey steps are marked under the track). Hard labels carry a question mark
+with a short explanation (`js/help.js`).
+
+Motion: the page content rises in lightly staggered on load and on page change; numbers count
+to new values (`tweenText`), changed texts fade in (`swap`), chart parts glide (keyed SVG patch
+in `js/dom.js`); sidebar groups open with an animated height and a rotating chevron. With "reduce motion" there is no
+movement.
+
+Rate steps: `registry.registerSteps(data)` (called by `app.js` once the data is in) adds each
+steps-tab row's page, element keys (`step-<key>` on Top-down > Overview; `rate`, `filter-<slug>`,
+`after`, `figures` on its page) and panel filter; `filters.js`, `help.js` and `state.js` read the
+same rows. The sidebar icon of a step is `ICONS[route]` in `nav.js` (a plain step icon otherwise).
+
+Limits pages: title "Limits of this method", one message line, a count of the rows by effect,
+then a numbered list (title, text, effect tag, "See it" links). No filters.
+
+Comparison > Overview also has "Where the starting number comes from": the yearly sales in Japan
+of the petrol model it replaces (`start-chart`, 2016 greyed with its reason) and the average used
+(`start-average`).
+
+Map: `copy_map.py` copies the map data of `charging/site/dist/index.html` (without the charger
+site names) and `buildings.bin` into `dist/map/`; the Charging page fetches them only when it
+is opened. Its distance and "count dealers" are the dashboard's filters (table distances).
+At the table distances the map's building counts equal the `charger_reach` table.

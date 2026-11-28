@@ -1,0 +1,60 @@
+key	group	market	model	fuel	year	period	months	sales	source	used	note
+de_macan_all_2022	germany_registrations	Germany	Macan	all	2022	Jan-Dec	12	6591	kba_fz10		
+de_macan_electric_2022	germany_registrations	Germany	Macan	electric	2022	Jan-Dec	12	0	kba_fz10		
+de_macan_not_electric_2022	germany_registrations	Germany	Macan	not_electric	2022	Jan-Dec	12	6591	kba_fz10		
+de_all_models_all_2022	germany_registrations	Germany	All models	all	2022	Jan-Dec	12	29315	kba_fz10		
+de_all_models_electric_2022	germany_registrations	Germany	All models	electric	2022	Jan-Dec	12	4789	kba_fz10		
+de_all_models_not_electric_2022	germany_registrations	Germany	All models	not_electric	2022	Jan-Dec	12	24526	kba_fz10		
+de_macan_all_2023	germany_registrations	Germany	Macan	all	2023	Jan-Dec	12	7275	kba_fz10		
+de_macan_electric_2023	germany_registrations	Germany	Macan	electric	2023	Jan-Dec	12	0	kba_fz10		
+de_macan_not_electric_2023	germany_registrations	Germany	Macan	not_electric	2023	Jan-Dec	12	7275	kba_fz10		
+de_all_models_all_2023	germany_registrations	Germany	All models	all	2023	Jan-Dec	12	32832	kba_fz10		
+de_all_models_electric_2023	germany_registrations	Germany	All models	electric	2023	Jan-Dec	12	5706	kba_fz10		
+de_all_models_not_electric_2023	germany_registrations	Germany	All models	not_electric	2023	Jan-Dec	12	27126	kba_fz10		
+de_macan_all_2024	germany_registrations	Germany	Macan	all	2024	Jan-Dec	12	6828	kba_fz10		
+de_macan_electric_2024	germany_registrations	Germany	Macan	electric	2024	Jan-Dec	12	2777	kba_fz10		
+de_macan_not_electric_2024	germany_registrations	Germany	Macan	not_electric	2024	Jan-Dec	12	4051	kba_fz10		
+de_all_models_all_2024	germany_registrations	Germany	All models	all	2024	Jan-Dec	12	36097	kba_fz10		
+de_all_models_electric_2024	germany_registrations	Germany	All models	electric	2024	Jan-Dec	12	7254	kba_fz10		
+de_all_models_not_electric_2024	germany_registrations	Germany	All models	not_electric	2024	Jan-Dec	12	28843	kba_fz10		
+de_macan_all_2025	germany_registrations	Germany	Macan	all	2025	Jan-Dec	12	6265	kba_fz10		
+de_macan_electric_2025	germany_registrations	Germany	Macan	electric	2025	Jan-Dec	12	6245	kba_fz10		
+de_macan_not_electric_2025	germany_registrations	Germany	Macan	not_electric	2025	Jan-Dec	12	20	kba_fz10		
+de_all_models_all_2025	germany_registrations	Germany	All models	all	2025	Jan-Dec	12	29692	kba_fz10		
+de_all_models_electric_2025	germany_registrations	Germany	All models	electric	2025	Jan-Dec	12	9420	kba_fz10		
+de_all_models_not_electric_2025	germany_registrations	Germany	All models	not_electric	2025	Jan-Dec	12	20272	kba_fz10		
+de_macan_all_2026_jan_oct	germany_registrations	Germany	Macan	all	2026	Jan-Oct	10	4617	kba_fz10		
+de_macan_electric_2026_jan_oct	germany_registrations	Germany	Macan	electric	2026	Jan-Oct	10	4617	kba_fz10		
+de_macan_not_electric_2026_jan_oct	germany_registrations	Germany	Macan	not_electric	2026	Jan-Oct	10	0	kba_fz10		
+de_all_models_all_2026_jan_oct	germany_registrations	Germany	All models	all	2026	Jan-Oct	10	24054	kba_fz10		
+de_all_models_electric_2026_jan_oct	germany_registrations	Germany	All models	electric	2026	Jan-Oct	10	8560	kba_fz10		
+de_all_models_not_electric_2026_jan_oct	germany_registrations	Germany	All models	not_electric	2026	Jan-Oct	10	15494	kba_fz10		
+world_all_models_2021	worldwide_deliveries	Worldwide	All models	all	2021	Jan-Dec	12	301915	deliveries		
+world_all_models_2022	worldwide_deliveries	Worldwide	All models	all	2022	Jan-Dec	12	309884	deliveries		
+world_all_models_2023	worldwide_deliveries	Worldwide	All models	all	2023	Jan-Dec	12	320221	deliveries		
+world_macan_2023	worldwide_deliveries	Worldwide	Macan	all	2023	Jan-Dec	12	87355	deliveries		
+world_macan_electric_2023	worldwide_deliveries	Worldwide	Macan	electric	2023	Jan-Dec	12	0	deliveries		
+world_macan_petrol_2023	worldwide_deliveries	Worldwide	Macan	petrol	2023	Jan-Dec	12	87355	deliveries		
+world_all_models_2024	worldwide_deliveries	Worldwide	All models	all	2024	Jan-Dec	12	310718	deliveries		
+world_macan_2024	worldwide_deliveries	Worldwide	Macan	all	2024	Jan-Dec	12	82795	deliveries		
+world_macan_electric_2024	worldwide_deliveries	Worldwide	Macan	electric	2024	Jan-Dec	12	18278	deliveries		
+world_macan_petrol_2024	worldwide_deliveries	Worldwide	Macan	petrol	2024	Jan-Dec	12	64517	deliveries		
+world_all_models_2025	worldwide_deliveries	Worldwide	All models	all	2025	Jan-Dec	12	279449	deliveries		
+world_macan_2025	worldwide_deliveries	Worldwide	Macan	all	2025	Jan-Dec	12	84328	deliveries		
+world_macan_electric_2025	worldwide_deliveries	Worldwide	Macan	electric	2025	Jan-Dec	12	45367	deliveries		
+world_macan_petrol_2025	worldwide_deliveries	Worldwide	Macan	petrol	2025	Jan-Dec	12	38961	deliveries		
+us_dodge_charger_petrol_2023	dodge_us	United States	Dodge Charger	petrol	2023	Jan-Dec	12	75920	press_dodge_sales		
+us_dodge_challenger_petrol_2023	dodge_us	United States	Dodge Challenger	petrol	2023	Jan-Dec	12	44960	press_dodge_sales		
+us_dodge_charger_electric_2025	dodge_us	United States	Dodge Charger	electric	2025	Jan-Dec	12	7421	press_dodge_sales		
+us_dodge_charger_electric_2025_jan_sep	dodge_us	United States	Dodge Charger	electric	2025	Jan-Sep	9	7057	press_dodge_2026		
+us_dodge_charger_electric_2026_jan_sep	dodge_us	United States	Dodge Charger	electric	2026	Jan-Sep	9	767	press_dodge_2026		
+eu_abarth_all_2024_h1	abarth_europe	Europe	Abarth	all	2024	Jan-Jun	6	4867	press_abarth		
+eu_abarth_all_2025_h1	abarth_europe	Europe	Abarth	all	2025	Jan-Jun	6	1030	press_abarth		
+eu_abarth_500e_2025_h1	abarth_europe	Europe	Abarth 500e	electric	2025	Jan-Jun	6	558	press_abarth		
+eu_abarth_600e_2025_h1	abarth_europe	Europe	Abarth 600e	electric	2025	Jan-Jun	6	318	press_abarth		
+eu_abarth_petrol_2025_h1	abarth_europe	Europe	Abarth 595 and 695	petrol	2025	Jan-Jun	6	154	press_abarth		
+jp_petrol_model_2016	japan_petrol_model	Japan	The petrol model it replaces	petrol	2016	Jan-Dec	12	1533	japan_deliveries	FALSE	Older type
+jp_petrol_model_2017	japan_petrol_model	Japan	The petrol model it replaces	petrol	2017	Jan-Dec	12	1374	japan_deliveries	TRUE	
+jp_petrol_model_2018	japan_petrol_model	Japan	The petrol model it replaces	petrol	2018	Jan-Dec	12	1266	japan_deliveries	TRUE	
+jp_petrol_model_2019	japan_petrol_model	Japan	The petrol model it replaces	petrol	2019	Jan-Dec	12	997	japan_deliveries	TRUE	
+jp_petrol_model_2020	japan_petrol_model	Japan	The petrol model it replaces	petrol	2020	Jan-Dec	12	1416	japan_deliveries	TRUE	

@@ -1,0 +1,7 @@
+step	label	value	population	year	source
+two_cars	Top fifth by income	0.369	All households	Fiscal 2025	jama_market_trends_2025
+two_cars	Top fifth by income, car owners only	0.435	Car-owning households	Fiscal 2025	jama_market_trends_2025
+two_cars	All car owners	0.305	Car-owning households	Fiscal 2025	jama_market_trends_2025
+two_cars	Tokyo's 23 wards	0.094	All households	Fiscal 2025	jama_market_trends_2025
+two_cars	Japan	0.408	Households of two or more people	2014	family_income_survey_2014
+two_cars	Tokyo's wards	0.041	Households of two or more people	2014	family_income_survey_2014
