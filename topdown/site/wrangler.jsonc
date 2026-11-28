@@ -10,9 +10,9 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "run_worker_first": ["/api/*"]
-  },
-  "vars": {
-    // Id of the public Google Sheet that holds the tabs. Empty = always use the snapshot.
-    "SHEET_ID": ""
   }
+  // SHEET_ID (id of the Google Sheet that holds the tabs) is a Cloudflare secret, not a var:
+  //   npx wrangler secret put SHEET_ID
+  // Without it the page uses the saved copy (dist/data/snapshot.json). For local runs put
+  // SHEET_ID=... in topdown/site/.dev.vars (git-ignored). Never write the id in this file.
 }

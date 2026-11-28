@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseCsv, convertCell, csvToRows, loadFromSheet, sheetCsvUrl, TABS, OPTIONAL_TABS } from "../../../topdown/site/src/sheet_data.js";
+import { parseCsv, convertCell, csvToRows, loadFromSheet, sheetCsvUrl, scrubSecret, TABS, OPTIONAL_TABS } from "../../../topdown/site/src/sheet_data.js";
 import worker from "../../../topdown/site/src/worker.js";
 import { apiData, clearCache, CACHE_SECONDS } from "../../../topdown/site/src/api.js";
 import * as E from "../../../topdown/site/dist/js/engine.js";
@@ -206,4 +206,85 @@ test("worker routes: /api/data JSON, other paths to assets", async () => {
   assert.equal(post.status, 405);
   assert.equal((await worker.fetch(new Request("https://e.dev/api/nope"), env)).status, 404);
   assert.equal(await (await worker.fetch(new Request("https://e.dev/index.html"), env)).text(), "asset /index.html");
+});
+
+// ---- The sheet id is a secret: it must never be in what /api/data sends. ----
+const SECRET_ID = "1AbCdEfGhIjKlMnOpQrStUvWxYz_0123456789-secretID";
+const SECRET_ENV = { ASSETS: ENV_ASSETS, SHEET_ID: SECRET_ID };
+
+function urlThrowingFetch(prefix = "") {
+  return async (url) => { throw new TypeError(`${prefix}fetch failed for ${url} (id ${SECRET_ID})`); };
+}
+
+async function withGlobalFetch(fn, body) {
+  const saved = globalThis.fetch;
+  globalThis.fetch = fn;
+  try { return await body(); } finally { globalThis.fetch = saved; }
+}
+
+test("scrubSecret replaces the id as typed and URL-encoded", () => {
+  assert.equal(scrubSecret(`a ${SECRET_ID} b ${encodeURIComponent("x y")}`, SECRET_ID), "a (sheet id) b x%20y");
+  assert.equal(scrubSecret("d/x%20y/gviz", "x y"), "d/(sheet id)/gviz");
+  assert.equal(scrubSecret("nothing", ""), "nothing");
+  assert.equal(scrubSecret(undefined, "x"), "");
+});
+
+test("apiData: an error text with the full sheet URL does not leak the id", async () => {
+  clearCache();
+  const body = await apiData(SECRET_ENV, REQ, { fetchFn: urlThrowingFetch() });
+  assert.equal(body.source, "snapshot");
+  assert.match(body.reason, /cannot reach the sheet/);
+  assert.match(body.reason, /\(sheet id\)/);
+  assert.ok(!JSON.stringify(body).includes(SECRET_ID));
+  // a long message is scrubbed before it is cut, so no piece of the id survives the cut
+  clearCache();
+  const long = await apiData(SECRET_ENV, REQ, { fetchFn: urlThrowingFetch("x".repeat(190)) });
+  assert.ok(long.reason.length <= 300);
+  for (let n = 8; n <= SECRET_ID.length; n++) assert.ok(!long.reason.includes(SECRET_ID.slice(0, n)), n);
+});
+
+test("worker: /api/data never sends the id (network error, HTTP 404, success)", async () => {
+  const cases = [
+    ["throws", urlThrowingFetch(), "snapshot"],
+    ["404", fakeFetch(CSV, { status: 404 }), "snapshot"],
+    ["html", fakeFetch(CSV, { type: "text/html" }), "snapshot"],
+    ["ok", fakeFetch(CSV), "sheet"],
+  ];
+  for (const [name, fn, source] of cases) {
+    clearCache();
+    const r = await withGlobalFetch(fn, () => worker.fetch(REQ, SECRET_ENV));
+    const text = await r.text();
+    assert.equal(r.status, 200, name);
+    assert.equal(JSON.parse(text).source, source, name);
+    assert.ok(!text.includes(SECRET_ID), name);
+    assert.ok(!text.includes(encodeURIComponent(SECRET_ID)), name);
+    for (const [k, v] of r.headers) assert.ok(!v.includes(SECRET_ID) && !k.includes(SECRET_ID), name);
+    if (name === "404") assert.match(JSON.parse(text).reason, /HTTP 404/);
+  }
+  clearCache();
+});
+
+test("worker: the 503 answer and a body holding the id are scrubbed too", async () => {
+  clearCache();
+  const env = { SHEET_ID: SECRET_ID, ASSETS: { fetch: async () => { throw new Error(`no assets ${SECRET_ID}`); } } };
+  const r = await withGlobalFetch(urlThrowingFetch(), () => worker.fetch(REQ, env));
+  assert.equal(r.status, 503);
+  const text = await r.text();
+  assert.ok(!text.includes(SECRET_ID));
+  // even if a sheet cell held the id, the response body would not
+  clearCache();
+  const leaky = { ...CSV, settings: CSV.settings.replace('"key","value","note"\n', `"key","value","note"\n"zz_note","1","${SECRET_ID}"\n`) };
+  const r2 = await withGlobalFetch(fakeFetch(leaky), () => worker.fetch(REQ, SECRET_ENV));
+  const t2 = await r2.text();
+  assert.equal(JSON.parse(t2).source, "sheet");
+  assert.ok(!t2.includes(SECRET_ID));
+  assert.ok(t2.includes("(sheet id)"));
+  clearCache();
+});
+
+test("wrangler.jsonc has no SHEET_ID var (it is a secret)", () => {
+  const cfg = fs.readFileSync(path.join(ROOT, "topdown/site/wrangler.jsonc"), "utf8");
+  const code = cfg.split("\n").filter((l) => !l.trim().startsWith("//")).join("\n");
+  assert.ok(!/"vars"/.test(code));
+  assert.ok(!/SHEET_ID/.test(code));
 });

@@ -41,8 +41,8 @@ From the project folder:
 python3 -I tools/topdown_dashboard/build_data.py            # about 1 s
 node tools/topdown_dashboard/print_funnel.mjs               # default funnel table
 python3 -I tools/topdown_dashboard/copy_map.py              # map data for the Charging page
-node --test tools/topdown_dashboard/tests/*.test.mjs        # 81 Node tests
-cd tools/topdown_dashboard && python3 -I -m unittest discover -s tests -p "test_*.py"   # 31 tests, about 5 s
+node --test tools/topdown_dashboard/tests/*.test.mjs        # 91 Node tests
+cd tools/topdown_dashboard && python3 -I -m unittest discover -s tests -p "test_*.py"   # 41 tests, about 5 s
 cd topdown/site && npx -y wrangler@4 dev                    # run it locally
 ```
 
@@ -266,10 +266,11 @@ named exports, so the logic and its exports for the tests live in `src/api.js`.
 
 `wrangler.jsonc`: `main` = `src/worker.js`, `assets.directory` = `./dist`,
 `assets.binding` = `ASSETS`, `assets.run_worker_first` = `["/api/*"]` (checked against the
-Cloudflare static-assets binding docs; a wrangler 4.169 dry run accepts it), `vars.SHEET_ID`.
+Cloudflare static-assets binding docs; a wrangler 4.169 dry run accepts it). `SHEET_ID` is a Cloudflare secret, not a var in this
+file (see "The live sheet" below).
 
 `GET /api/data`:
-- `SHEET_ID` empty: the snapshot, `source: "snapshot"`, reason "SHEET_ID is not set".
+- `SHEET_ID` not set: the snapshot, `source: "snapshot"`, reason "SHEET_ID is not set".
 - `SHEET_ID` set: every tab from
   `https://docs.google.com/spreadsheets/d/<id>/gviz/tq?tqx=out:csv&headers=1&sheet=<tab>`
   (`headers=1` added so gviz never merges rows into the header). Parsed, checked, cached per
@@ -281,6 +282,30 @@ Cloudflare static-assets binding docs; a wrangler 4.169 dry run accepts it), `va
   missing tab is caught by the column check.
 - Other `/api/*` paths: 404; non-GET on `/api/data`: 405. Everything else: static files.
 - Response `Cache-Control: public, max-age=60`. `dist/_headers` gives `/data/*` 300 s.
+- The sheet id is never sent to a browser: every response body is scrubbed of it.
+
+## The live sheet
+
+The page reads its tables from one Google Sheet with one tab per table. The sheet is shared as
+"anyone with the link can view", but its id is kept out of this repository and out of every
+response, because the sheet shows who owns it. The id lives only in the Cloudflare secret
+`SHEET_ID` (set once with `npx wrangler secret put SHEET_ID`; secrets stay across deploys). For
+a local run, put `SHEET_ID=...` in `topdown/site/.dev.vars` (git-ignored).
+
+Every cell in the sheet is plain text. Google's CSV export picks one type per column and blanks
+the cells of the other type, and the `settings` tab mixes numbers and words in one column. The
+Worker turns the text back into numbers, the same way the build does. Keep new cells as plain
+text (Format > Number > Plain text).
+
+| Path | What |
+|---|---|
+| `tools/topdown_dashboard/make_sheet_xlsx.py` | Builds one `.xlsx` with a tab per `topdown/app_data/*.tsv`, all cells as text: `python3 -I tools/topdown_dashboard/make_sheet_xlsx.py --out <file>`. Uploading it to Google Drive gives a new sheet |
+| `tools/topdown_dashboard/check_sheet.mjs` | Compares the live sheet with `snapshot.json`, row by row: `SHEET_ID=... node tools/topdown_dashboard/check_sheet.mjs` (exit 0 = same) |
+
+Which one wins: the sheet. A change typed into the sheet shows on the page within about five
+minutes. `build_data.py` rewrites the TSVs and the snapshot but does not touch the sheet, so
+after a rebuild the sheet has to be updated too, or the page keeps showing the sheet's older
+numbers. `check_sheet.mjs` shows whether the two differ.
 
 ## Engine (`topdown/site/dist/js/engine.js`)
 

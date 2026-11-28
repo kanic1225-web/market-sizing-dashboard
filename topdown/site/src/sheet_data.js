@@ -72,6 +72,24 @@ export function csvToRows(text) {
   return out;
 }
 
+/** Word that stands in for the sheet id in any text that may leave the Worker or a script. */
+export const SECRET_WORD = "(sheet id)";
+
+/**
+ * Replace every copy of the secret sheet id in text (as typed and URL-encoded) with
+ * SECRET_WORD. Empty secret: text unchanged. Use before cutting text short, so no part of
+ * the id survives a cut.
+ */
+export function scrubSecret(text, secret) {
+  let out = String(text ?? "");
+  const id = String(secret ?? "").trim();
+  if (!id) return out;
+  for (const form of new Set([id, encodeURIComponent(id), encodeURIComponent(encodeURIComponent(id))])) {
+    out = out.split(form).join(SECRET_WORD);
+  }
+  return out;
+}
+
 export function sheetCsvUrl(sheetId, tab) {
   return `https://docs.google.com/spreadsheets/d/${encodeURIComponent(sheetId)}` +
     `/gviz/tq?tqx=out:csv&headers=1&sheet=${encodeURIComponent(tab)}`;

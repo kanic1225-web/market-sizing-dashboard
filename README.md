@@ -22,6 +22,10 @@ Top-down and Comparison each end with a "Limits" page that lists the weak points
 Plain HTML, CSS and JavaScript. No framework and no build step. The charts are SVG drawn by hand.
 It runs on Cloudflare Workers.
 
+The live page reads its tables from a Google Sheet, so a number changed there shows on the page a few minutes later.
+If the sheet cannot be reached, the page uses the saved copy in `topdown/site/dist/data/snapshot.json`.
+A copy you run yourself uses that saved copy too.
+
 | Folder | What is in it |
 |---|---|
 | `topdown/site/dist/` | The page itself: `index.html`, `css/`, `js/`, the data copy and the map data |
