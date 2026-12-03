@@ -1,8 +1,10 @@
-// Comparison pages: Overview (keep-rate range and result), one page per case, After launch.
-import { comparisonSeries, startingNumber } from "./engine.js";
+// Comparison pages: Overview (the base case as the headline, with the low-to-high range), one
+// page per case (low, base, high, warning), After launch.
+import { comparisonSeries, startingNumber, japanKeepRateBasis, yearsText } from "./engine.js";
 import { esc, swap, s, drawSvg, widthOf, textW } from "./dom.js";
 import { fmtInt, fmtPct, fmt1, MINUS } from "./format.js";
 import { C, t, stackedBars } from "./charts.js";
+import { helpBtn } from "./help.js";
 
 const q = (root, sel) => root.querySelector(sel);
 const svgEl = () => `<svg class="chart" role="img" aria-label=""></svg>`;
@@ -16,6 +18,7 @@ const periodText = (p) => {
 };
 const periodLabel = (r) => (r.period === "Jan-Dec" ? String(r.year) : `${dash(r.period)} ${r.year}`);
 const isPetrol = (f) => f === "petrol" || f === "not_electric";
+const LIKELY_FILL = "#A7B1D3";   // the likely band: darker than the light band between the end cases
 
 // ================================================================== Overview
 
@@ -23,20 +26,21 @@ export const cmpOverview = {
   head: (c) => {
     const k = c.comparison();
     return { eyebrow: "Comparison · Expected to buy (SOM)", title: "How many petrol buyers switch",
-      msg: `Similar models kept ${fmtPct(k.range.low, 0)} to ${fmtPct(k.range.high, 0)} of their petrol sales after going electric.` };
+      msg: `Similar models kept ${fmtPct(k.range.low, 0)} to ${fmtPct(k.range.high, 0)} of their petrol sales after going electric. The base case, ${k.base.label}, kept ${fmtPct(k.base.keepRate, 0)}` +
+        (k.likely ? `; the likely range is ${pctRange(k.likely.keepRate.low, k.likely.keepRate.high)}.` : ".") };
   },
   mount(root) {
     root.innerHTML = `
       <div class="kpis">
         <div class="kpi hero" data-el="result"><div class="k" data-v="rk"></div><div class="v"><span data-v="rv"></span><small data-v="ru"></small></div><div class="s" data-v="rs"></div></div>
-        <div class="kpi" data-v="krkpi"><div class="k">Keep rate, low to high</div><div class="v" data-v="kr"></div><div class="s" data-v="krs"></div></div>
+        <div class="kpi" data-v="krkpi"><div class="k">Keep rate</div><div class="v"><span data-v="kr"></span><small data-v="krr"></small></div><div class="s" data-v="krs"></div></div>
       </div>
       <section class="block" aria-labelledby="h-range">
-        <div class="bhead"><h2 id="h-range">Keep-rate range</h2><span class="bnote">Electric sales after the switch ÷ petrol sales before</span></div>
+        <div class="bhead"><h2 id="h-range" class="hgroup">Keep-rate range<span data-v="likelyhelp">${helpBtn("likely", "the likely range")}</span></h2><span class="bnote">Electric sales after the switch ÷ petrol sales before</span></div>
         <div class="bbody" data-el="keep-range">${svgEl()}</div>
       </section>
       <section class="block" aria-labelledby="h-start" data-v="startblock">
-        <div class="bhead"><h2 id="h-start">Where the starting number comes from</h2></div>
+        <div class="bhead"><h2 id="h-start" class="hgroup">Where the starting number comes from${helpBtn("start", "the starting number")}</h2></div>
         <p class="start-line" data-v="startline"></p>
         <div class="startnum">
           <div class="kpi start-kpi" data-el="start-average"><div class="k">Starting number</div><div class="v"><span data-v="sv"></span><small>cars a year</small></div><div class="s" data-v="ss"></div></div>
@@ -48,27 +52,16 @@ export const cmpOverview = {
     return {
       update(c) {
         const k = c.comparison();
-        if (k.cars) {
-          swap(q(root, '[data-v="rk"]'), "Electric cars a year in Japan");
-          swap(q(root, '[data-v="rv"]'), `${fmtInt(k.cars.perYear.low)} to ${fmtInt(k.cars.perYear.high)}`);
-          swap(q(root, '[data-v="ru"]'), "");
-          const capped = k.cars.capped.low || k.cars.capped.high;
-          swap(q(root, '[data-v="rs"]'), `${fmtInt(k.cars.petrolSalesPerYear)} petrol cars a year × keep rate, that is ${fmtInt(k.per100.perYear.low)} to ${fmtInt(k.per100.perYear.high)} per 100${capped ? `; held to the supply cap of ${fmtInt(k.cars.supplyCapPerYear)}` : ""}`);
-        } else {
-          swap(q(root, '[data-v="rk"]'), "Electric cars a year, per 100 petrol cars sold a year");
-          swap(q(root, '[data-v="rv"]'), `${fmtInt(k.per100.perYear.low)} to ${fmtInt(k.per100.perYear.high)}`);
-          swap(q(root, '[data-v="ru"]'), "");
-          swap(q(root, '[data-v="rs"]'), "Waiting for the petrol model's yearly sales in Japan.");
-        }
+        const h = cmpHeadline(k);
+        for (const key of ["rk", "rv", "ru", "rs", "kr", "krr", "krs"]) swap(q(root, `[data-v="${key}"]`), h[key]);
         q(root, '[data-v="krkpi"]').dataset.prov = `src:${[...new Set(k.cases.filter((x) => x.setsRange).map((x) => x.source))].join(",")}`;
-        swap(q(root, '[data-v="kr"]'), `${fmtPct(k.range.low, 0)} to ${fmtPct(k.range.high, 0)}`);
-        swap(q(root, '[data-v="krs"]'), k.high.adjustedForJapan ? "high case adjusted for Japan" : `${k.low.label} to ${k.high.label}`);
+        q(root, '[data-v="likelyhelp"]').hidden = !k.likely;
         drawRange(q(root, '[data-el="keep-range"]'), k);
         const st = startingNumber(c.data);
         const sb = q(root, '[data-v="startblock"]');
         sb.hidden = !st || st.value === null;
         if (!sb.hidden) {
-          const yrs = st.years ? `${st.years[0]} to ${st.years[1]}` : "";
+          const yrs = st.yearsText;
           swap(q(root, '[data-v="startline"]'), `Yearly sales in Japan of the petrol model it replaces, average of ${yrs}.`);
           swap(q(root, '[data-v="sv"]'), fmtInt(st.value));
           swap(q(root, '[data-v="ss"]'), `average of ${yrs}`);
@@ -80,31 +73,77 @@ export const cmpOverview = {
   },
 };
 
+const pctRange = (lo, hi) => `${fmtPct(lo, 0)} to ${fmtPct(hi, 0)}`;
+const intRange = (lo, hi) => `${fmtInt(lo)} to ${fmtInt(hi)}`;
+
+/**
+ * The texts of the two headline boxes (no DOM): the base case big, the likely range beside it
+ * ("likely 413 to 905", so it is not taken for the full spread), the end cases (low to high) in
+ * the small line. Without a likely range (base case outside the range, or cases swapped) the end
+ * cases go beside the figure, as before. k = computeComparison().
+ * -> { rk, rv, ru, rs (result), kr, krr, krs (keep rate) }
+ */
+export function cmpHeadline(k) {
+  const p = k.per100.perYear, L = k.likely;
+  const out = {
+    kr: fmtPct(k.base.keepRate, 0),
+    krr: L ? `likely ${pctRange(L.keepRate.low, L.keepRate.high)}` : pctRange(k.range.low, k.range.high),
+    krs: L ? `Base: ${k.base.label}. End cases: ${fmtPct(k.low.keepRate, 0)} (${k.low.label}) to ${fmtPct(k.high.keepRate, 0)} (${k.high.label})`
+      : `Base: ${k.base.label}. Range: ${k.low.label} to ${k.high.label}` + (k.range.baseOutside ? ". The base case is outside the range" : ""),
+  };
+  if (!k.cars) {
+    return { ...out, rk: "Electric cars a year, per 100 petrol cars sold a year", rv: fmtInt(p.base),
+      ru: L ? `likely ${intRange(L.per100.low, L.per100.high)}` : intRange(p.low, p.high), rs: "Waiting for the petrol model's yearly sales in Japan." };
+  }
+  const y = k.cars.perYear, cp = k.cars.capped;
+  const capped = cp.low || cp.base || cp.high || (L && L.cars && (L.cars.capped.low || L.cars.capped.high));
+  return { ...out, rk: "Electric cars a year in Japan", rv: fmtInt(y.base),
+    ru: L && L.cars ? `likely ${intRange(L.cars.perYear.low, L.cars.perYear.high)}` : intRange(y.low, y.high),
+    rs: `${fmtInt(k.cars.petrolSalesPerYear)} petrol cars a year × keep rate, that is ${fmtInt(p.base)} per 100` +
+      (L ? `; end cases ${intRange(y.low, y.high)}` : ` (${intRange(p.low, p.high)})`) +
+      (capped ? `; held to the supply cap of ${fmtInt(k.cars.supplyCapPerYear)}` : "") };
+}
+
+/**
+ * The keep-rate range as SVG pins: low, base (the most prominent) and high, plus the warning
+ * cases (red, outside the range), over a light band between the end cases and a darker band for
+ * the likely range inside it. Reference cases are not drawn.
+ */
 function drawRange(box, k) {
-  const svg = box.querySelector("svg");
   const w = widthOf(box, 720);
+  const { nodes, h, label } = rangeNodes(k, w);
+  drawSvg(box.querySelector("svg"), w, h, nodes, label);
+}
+
+/** The keep-rate range chart as SVG nodes (no DOM): { nodes, h, label }. */
+export function rangeNodes(k, w) {
   const m = { l: 12, r: 12 };
   const iw = w - m.l - m.r;
   const X = (v) => m.l + Math.max(0, Math.min(1, v)) * iw;
-  const srcOf = (key) => k.cases.find((c) => c.key === key)?.source ?? "";
+  const srcList = (keys) => `src:${[...new Set(keys.filter(Boolean))].join(",")}`;
   const pins = [];
-  for (const wc of k.warning) pins.push({ key: `w-${wc.key}`, prov: `src:${srcOf(wc.key)}`, v: wc.keepRate, color: C.red, label: `${wc.label}: ${fmtPct(wc.keepRate, 0)}`, note: "warning, not in the range", cls: "lbl-red" });
-  pins.push({ key: "low", prov: `src:${srcOf(k.low.key)}`, v: k.low.keepRate, color: C.mid, label: `${k.low.label}: ${fmtPct(k.low.keepRate, 0)}`, note: "low case", cls: "lbl-strong" });
-  if (k.high.adjustedForJapan) {
-    pins.push({ key: "high0", prov: `src:${srcOf(k.high.key)}`, v: k.high.keepRateUnadjusted, color: C.gbf, label: `${k.high.label}: ${fmtPct(k.high.keepRateUnadjusted, 0)}`, note: "before the Japan adjustment", cls: "lbl-mut" });
-    pins.push({ key: "high", prov: `src:${srcOf(k.high.key)},${k.adjust ? srcOf(k.adjust.key) : ""}`, v: k.high.keepRate, color: C.navy, label: `High case for Japan: ${fmtPct(k.high.keepRate, 0)}`, note: "high case", cls: "lbl-strong" });
-  } else {
-    pins.push({ key: "high", prov: `src:${srcOf(k.high.key)}`, v: k.high.keepRate, color: C.navy, label: `${k.high.label}: ${fmtPct(k.high.keepRate, 0)}`, note: "high case", cls: "lbl-strong" });
-  }
+  for (const wc of k.warning) pins.push({ key: `w-${wc.key}`, prov: srcList([k.cases.find((c) => c.key === wc.key)?.source]), v: wc.keepRate, color: C.red, label: `${wc.label}: ${fmtPct(wc.keepRate, 0)}`, note: "warning, not in the range", cls: "lbl-red", size: 12.5 });
+  pins.push({ key: "low", prov: srcList([k.low.source]), v: k.low.keepRate, color: C.mid, label: `${k.low.label}: ${fmtPct(k.low.keepRate, 0)}`, note: "low case", cls: "lbl-ink", size: 12.5 });
+  pins.push({ key: "base", prov: srcList([k.base.source]), v: k.base.keepRate, color: C.navy, label: `${k.base.label}: ${fmtPct(k.base.keepRate, 0)}`, note: "base case", cls: "lbl-strong", size: 14, wide: true });
+  pins.push({ key: "high", prov: srcList([k.high.source]), v: k.high.keepRate, color: C.mid, label: `${k.high.label}: ${fmtPct(k.high.keepRate, 0)}`, note: "high case", cls: "lbl-ink", size: 12.5 });
   pins.sort((a, b) => a.v - b.v);
-  // label rows: 0 = above the axis, 1, 2 = below; a label goes to the first row where it fits
+  const L = k.likely;
+  const rangeProv = srcList([k.low.source, k.base.source, k.high.source]);
+  // the likely band's label, centred on the band, placed like a pin label (no pin, no note)
+  const lab = L ? { key: "likely", label: `likely range: ${pctRange(L.keepRate.low, L.keepRate.high)}`, note: "", size: 12,
+    v: (L.keepRate.low + L.keepRate.high) / 2 } : null;
+  // label rows: 0 = above the axis, 1, 2 = below; the base case is placed first, so it gets the
+  // row above the axis; the likely band's label next; every other label goes to the first row
+  // where it fits
   const ends = [];
-  for (const p of pins) {
-    const lw = Math.max(textW(p.label, 12.5, true), textW(p.note, 11.5)) + 4;
+  const order = [...pins].sort((a, b) => (b.wide ? 1 : 0) - (a.wide ? 1 : 0));
+  if (lab) order.splice(1, 0, lab);
+  for (const p of order) {
+    const lw = Math.max(textW(p.label, p.size, true), textW(p.note, 11.5)) + 4;
     const lx = Math.max(0, Math.min(w - lw, X(p.v) - lw / 2));
     let row = 0;
-    while (ends[row] !== undefined && lx < ends[row] + 12) row++;
-    ends[row] = lx + lw;
+    while ((ends[row] ?? []).some(([a, b]) => lx < b + 12 && lx + lw > a - 12)) row++;
+    (ends[row] ??= []).push([lx, lx + lw]);
     Object.assign(p, { lx, lw, row });
   }
   const above = 44, y = above + 28;
@@ -118,49 +157,122 @@ function drawRange(box, k) {
   }
   out.push(s("line", { key: "ax", class: "ax", x1: m.l, x2: w - m.r, y1: y, y2: y }));
   out.push(s("rect", { key: "band", x: X(k.range.low), y: y - 11, width: Math.max(2, X(k.range.high) - X(k.range.low)), height: 22, fill: C.lav,
-    "data-prov": `src:${[srcOf(k.low.key), srcOf(k.high.key), ...(k.high.adjustedForJapan && k.adjust ? [srcOf(k.adjust.key)] : [])].join(",")}` }));
+    "data-prov": srcList([k.low.source, k.high.source]) }));
+  if (L) {
+    out.push(s("rect", { key: "likely", class: "likely-band", x: X(L.keepRate.low), y: y - 11, width: Math.max(2, X(L.keepRate.high) - X(L.keepRate.low)), height: 22,
+      fill: LIKELY_FILL, "data-prov": rangeProv }));
+    const ty = lab.row === 0 ? above - 16 : below(lab.row);
+    out.push(t("pl-likely", lab.lx + lab.lw / 2, ty, lab.label, { "text-anchor": "middle", class: "lbl-strong", style: "font-size:12px;font-weight:600", "data-prov": rangeProv }));
+  }
   for (const p of pins) {
     const x = X(p.v);
     const ty = p.row === 0 ? above - 16 : below(p.row);
-    out.push(s("rect", { key: `p-${p.key}`, x: x - 3, y: y - 16, width: 6, height: 32, fill: p.color, "data-prov": p.prov }));
-    if (p.row > 0) out.push(s("line", { key: `pc-${p.key}`, x1: x, x2: x, y1: y + 16, y2: ty - 13, stroke: p.color, "stroke-width": 1 }));
-    else out.push(s("line", { key: `pc-${p.key}`, x1: x, x2: x, y1: ty + 18, y2: y - 16, stroke: p.color, "stroke-width": 1 }));
-    out.push(t(`pl-${p.key}`, p.lx + p.lw / 2, ty, p.label, { "text-anchor": "middle", class: p.cls, style: "font-size:12.5px" }));
+    const hw = p.wide ? 5 : 3, ph = p.wide ? 20 : 16;
+    out.push(s("rect", { key: `p-${p.key}`, x: x - hw, y: y - ph, width: 2 * hw, height: 2 * ph, fill: p.color, "data-prov": p.prov }));
+    if (p.row > 0) out.push(s("line", { key: `pc-${p.key}`, x1: x, x2: x, y1: y + ph, y2: ty - 13, stroke: p.color, "stroke-width": 1 }));
+    else out.push(s("line", { key: `pc-${p.key}`, x1: x, x2: x, y1: ty + 18, y2: y - ph, stroke: p.color, "stroke-width": 1 }));
+    out.push(t(`pl-${p.key}`, p.lx + p.lw / 2, ty, p.label, { "text-anchor": "middle", class: p.cls, style: `font-size:${p.size}px${p.wide ? "" : ";font-weight:600"}` }));
     out.push(t(`pn-${p.key}`, p.lx + p.lw / 2, ty + 14, p.note, { "text-anchor": "middle", class: "lbl-mut", style: "font-size:11.5px" }));
   }
-  drawSvg(svg, w, H, out, `Keep rates from ${fmtPct(k.range.low, 0)} to ${fmtPct(k.range.high, 0)}.`);
+  return { nodes: out, h: H, label: `Keep rates: base case ${fmtPct(k.base.keepRate, 0)}, ` +
+    (L ? `likely range ${pctRange(L.keepRate.low, L.keepRate.high)}, end cases ` : "range ") + `${pctRange(k.range.low, k.range.high)}.` };
 }
 
-/** The yearly sales behind the starting number: used years in navy, others greyed with their
- *  reason, and the average as a dashed line over the used years. */
-function drawStart(box, st) {
-  const svg = box.querySelector("svg");
-  const w = Math.min(widthOf(box, 560), 560);
-  const H = 200, m = { l: 4, r: 4, t: 8, b: 44 };
-  const n = st.rows.length;
-  const max = Math.max(...st.rows.map((r) => r.sales), st.value) * 1.12;
-  const ih = H - m.t - m.b, iw = w - m.l - m.r;
-  const colW = iw / n, bw = Math.min(colW * 0.56, 64);
-  const cx = (i) => m.l + colW * i + colW / 2;
-  const Y = (v) => m.t + ih - v / max * ih;
-  const out = [s("line", { key: "ax", class: "ax", x1: m.l, x2: w - m.r, y1: m.t + ih, y2: m.t + ih })];
-  st.rows.forEach((r, i) => {
-    const x = cx(i) - bw / 2, y = Y(r.sales);
-    out.push(s("rect", { key: `b${r.year}`, x, y, width: bw, height: m.t + ih - y, fill: r.used ? C.navy : C.gd9, "data-prov": `src:${r.source}` }));
-    // the value inside the foot of the bar, so the average line (near the tops) never runs through it
-    out.push(t(`v${r.year}`, cx(i), m.t + ih - 9, fmtInt(r.sales), { "text-anchor": "middle", class: r.used ? "lbl-white" : "lbl-ink", style: "font-size:12px;font-weight:700" }));
-    out.push(t(`y${r.year}`, cx(i), m.t + ih + 17, String(r.year), { "text-anchor": "middle", class: r.used ? "lbl-ink" : "lbl-mut" }));
-    out.push(t(`n${r.year}`, cx(i), m.t + ih + 32, r.used ? "" : `not used: ${r.note.toLowerCase() || "left out"}`, { "text-anchor": "middle", class: "lbl-mut", style: "font-size:11px" }));
-  });
-  // the average over the used years
-  const used = st.rows.map((r, i) => (r.used ? i : -1)).filter((i) => i >= 0);
-  if (used.length) {
-    const x0 = cx(used[0]) - colW / 2 + 4, x1 = cx(used[used.length - 1]) + colW / 2 - 4, y = Y(st.value);
-    // on top of the bars, with a white edge so it shows on navy too
-    out.push(s("line", { key: "avgh", x1: x0, x2: x1, y1: y, y2: y, stroke: "#fff", "stroke-width": 4 }));
-    out.push(s("line", { key: "avg", x1: x0, x2: x1, y1: y, y2: y, stroke: C.mid, "stroke-width": 2, "stroke-dasharray": "6 4" }));
+/** Split a note into lines no wider than maxW (rough text width at the given size). */
+function wrapWords(text, maxW, size) {
+  const lines = [];
+  for (const word of String(text).split(/\s+/).filter(Boolean)) {
+    const last = lines[lines.length - 1];
+    if (last !== undefined && textW(`${last} ${word}`, size) <= maxW) lines[lines.length - 1] = `${last} ${word}`;
+    else lines.push(word);
   }
-  drawSvg(svg, w, H, out, `Yearly sales in Japan of the petrol model it replaces; average ${fmtInt(st.value)} a year.`);
+  return lines;
+}
+
+/**
+ * The yearly sales behind the starting number, as SVG nodes (no DOM): used years in navy, the
+ * others in grey with their reason under the year, and the average as a dashed line over each
+ * run of used years. Years with no row (not known) get one empty slot with a break in the axis
+ * and "not known" under it: no bar, never a zero, nothing drawn across it.
+ * Returns { nodes, h, label }.
+ */
+export function startNodes(st, w) {
+  const slots = [];
+  st.rows.forEach((r, i) => {
+    const prev = st.rows[i - 1];
+    if (prev && r.year > prev.year + 1) slots.push({ gap: [prev.year + 1, r.year - 1] });
+    slots.push({ row: r });
+  });
+  const m = { l: 4, r: 4, t: 8 };
+  const iw = w - m.l - m.r;
+  const colW = iw / slots.length, bw = Math.min(colW * 0.62, 64);
+  const cx = (i) => m.l + colW * i + colW / 2;
+  const noteSize = 11, noteW = Math.max(colW - 6, 52);
+  const notes = slots.map((sl) => (sl.row && !sl.row.used
+    ? ["not used:", ...wrapWords(sl.row.note.toLowerCase() || "left out", noteW, noteSize)] : []));
+  const nLines = Math.max(1, ...notes.map((n) => n.length));
+  const ih = 148, b = 24 + nLines * 13.5 + 4;
+  const H = m.t + ih + b;
+  const max = Math.max(...st.rows.map((r) => r.sales), st.value ?? 0) * 1.12;
+  const Y = (v) => m.t + ih - v / max * ih;
+  const yAx = m.t + ih;
+  // keep a centred label inside the chart
+  const cxIn = (x, text, size) => { const hw = textW(text, size) / 2; return Math.max(m.l + hw, Math.min(w - m.r - hw, x)); };
+  const out = [];
+  // the axis, broken at each gap
+  let from = m.l;
+  slots.forEach((sl, i) => {
+    if (!sl.gap) return;
+    const g0 = cx(i) - colW * 0.32, g1 = cx(i) + colW * 0.32;
+    out.push(s("line", { key: `ax${i}`, class: "ax", x1: from, x2: g0, y1: yAx, y2: yAx }));
+    for (const [k, x] of [["a", g0], ["b", g1]]) out.push(s("line", { key: `brk${i}${k}`, class: "ax", x1: x - 3, x2: x + 3, y1: yAx + 5, y2: yAx - 5 }));
+    from = g1;
+  });
+  out.push(s("line", { key: "ax", class: "ax", x1: from, x2: w - m.r, y1: yAx, y2: yAx }));
+  slots.forEach((sl, i) => {
+    if (sl.gap) {
+      const [a, z] = sl.gap;
+      const label = a === z ? String(a) : `${a}\u2013${z}`;
+      out.push(t(`gy${a}`, cxIn(cx(i), label, 11.5), yAx + 17, label, { "text-anchor": "middle", class: "lbl-mut", style: "font-size:11.5px" }));
+      out.push(t(`gn${a}`, cxIn(cx(i), "not known", noteSize), yAx + 31, "not known", { "text-anchor": "middle", class: "lbl-mut", style: `font-size:${noteSize}px` }));
+      return;
+    }
+    const r = sl.row;
+    const x = cx(i) - bw / 2, y = Y(r.sales);
+    out.push(s("rect", { key: `b${r.year}`, x, y, width: bw, height: yAx - y, fill: r.used ? C.navy : C.gd9, "data-prov": `src:${r.source}` }));
+    // the value inside the foot of the bar, so the average line (near the tops) never runs through it
+    const v = fmtInt(r.sales), vs = textW(v, 12, true) <= bw - 4 ? 12 : 10;
+    out.push(t(`v${r.year}`, cx(i), yAx - 9, v, { "text-anchor": "middle", class: r.used ? "lbl-white" : "lbl-ink", style: `font-size:${vs}px;font-weight:700` }));
+    out.push(t(`y${r.year}`, cx(i), yAx + 17, String(r.year), { "text-anchor": "middle", class: r.used ? "lbl-ink" : "lbl-mut" }));
+    notes[i].forEach((line, j) => out.push(t(`n${r.year}-${j}`, cxIn(cx(i), line, noteSize), yAx + 31 + j * 13.5, line,
+      { "text-anchor": "middle", class: "lbl-mut", style: `font-size:${noteSize}px` })));
+  });
+  // the average, over each run of used years next to each other (a gap or an unused year ends a run)
+  if (st.value !== null && st.value !== undefined) {
+    const runs = [];
+    slots.forEach((sl, i) => {
+      if (sl.row && sl.row.used) {
+        const last = runs[runs.length - 1];
+        if (last && last[1] === i - 1) last[1] = i; else runs.push([i, i]);
+      }
+    });
+    const y = Y(st.value);
+    runs.forEach(([i0, i1], j) => {
+      const x0 = cx(i0) - colW / 2 + 4, x1 = cx(i1) + colW / 2 - 4;
+      // on top of the bars, with a white edge so it shows on navy too
+      out.push(s("line", { key: `avgh${j}`, x1: x0, x2: x1, y1: y, y2: y, stroke: "#fff", "stroke-width": 4 }));
+      out.push(s("line", { key: `avg${j}`, x1: x0, x2: x1, y1: y, y2: y, stroke: C.mid, "stroke-width": 2, "stroke-dasharray": "6 4" }));
+    });
+  }
+  const label = `Yearly sales in Japan of the petrol model it replaces; average ${fmtInt(st.value)} a year over ${st.yearsText}` +
+    (st.missingYears.length ? `; ${yearsText(st.missingYears)} not known` : "") + ".";
+  return { nodes: out, h: H, label };
+}
+
+function drawStart(box, st) {
+  const w = Math.min(widthOf(box, 720), 720);
+  const { nodes, h, label } = startNodes(st, w);
+  drawSvg(box.querySelector("svg"), w, h, nodes, label);
 }
 
 // ================================================================== Case pages
@@ -209,27 +321,47 @@ function matchPeriod(text, g) {
   return s0 === String(g.year) || s0 === `${g.period} ${g.year}` || (g.period === "Jan-Dec" && s0.startsWith(String(g.year) + " "));
 }
 
+/** "1,030 electric (Jan–Jun 2025) ÷ 4,867 petrol (Jan–Jun 2024)": the two figures of a case's keep rate. */
+const caseFigures = (cse) => `${fmtInt(cse.electricSales)} electric (${esc(dash(cse.electricPeriod))}) ÷ ${fmtInt(cse.petrolSales)} petrol (${esc(dash(cse.petrolPeriod).replace(/\s*\((.*)\)$/, ": $1"))})`;
+
+/** The yearly sales chart of a case (by its market), with the keep-rate bracket. */
+function drawCaseChart(box, data, cse, { red = false, onlyFullYears = false, legend = null } = {}) {
+  let groups = caseGroups(data, cse);
+  if (onlyFullYears) groups = groups.filter((g) => g.period === "Jan-Dec");
+  if (legend) {
+    const names = [];
+    for (const g of groups) for (const p of g.parts) if (!p.dashed && !names.some((n) => n[0] === p.name)) names.push([p.name, p.fill]);
+    legend.innerHTML = names.map(([n, f]) => `<li><i style="background:${f}"></i>${esc(n)}</li>`).join("") +
+      (groups.some((g) => g.parts.some((p) => p.dashed)) ? `<li><i style="background:${C.lav};outline:1px dashed ${C.navy};outline-offset:-1px"></i>Part of a year</li>` : "");
+  }
+  const w = widthOf(box, 720);
+  const from = groups.find((g) => matchPeriod(cse.petrolPeriod, g)), to = groups.find((g) => matchPeriod(cse.electricPeriod, g));
+  const nodes = stackedBars(groups, { w, h: w < 600 ? 300 : 360,
+    bracket: from && to ? { from: from.key, to: to.key, text: `${fmtPct(cse.keepRate, 0)} kept`, red } : null });
+  drawSvg(box.querySelector("svg"), w, w < 600 ? 300 : 360, nodes, `${cse.label}: sales by period.`);
+}
+
 function casePage(role, route) {
   return {
     head: (c) => {
       const cse = caseOf(c.data, role);
-      const head = { high: "High case", low: "Low case", adjust: "Japan adjustment", warning: "Warning case" }[role];
+      const head = { high: "High case", low: "Low case", base: "Base case", warning: "Warning case" }[role];
       const msg = {
         high: `The highest keep rate we found: ${fmtPct(cse.keepRate, 0)} of petrol sales kept.`,
         low: `The lowest keep rate we found: ${fmtPct(cse.keepRate, 0)} of petrol sales kept.`,
-        adjust: `Worldwide, ${fmtPct(cse.keepRate, 0)} was kept. Used only to adjust the high case for Japan.`,
+        base: `The only case measured in ${cse.market}: ${fmtPct(cse.keepRate, 0)} of petrol sales kept. The middle of the estimate.`,
         warning: `Only ${fmtPct(cse.keepRate, 0)} was kept. Not in the range: a warning of how low it can go.`,
       }[role];
       return { eyebrow: "Comparison", title: `${head}: ${cse.label}`, msg };
     },
     mount(root, c) {
       const cse = caseOf(c.data, role);
+      if (role === "base") return mountBase(root, c, cse);
       const isWarn = role === "warning";
       root.innerHTML = `
         <div class="kpis">
           <div class="kpi hero${isWarn ? " warn" : ""}" data-el="keep-rate"><div class="k">Keep rate</div><div class="v">${fmtPct(cse.keepRate, 1)}</div>
-            <div class="s">${fmtInt(cse.electricSales)} electric (${esc(dash(cse.electricPeriod))}) ÷ ${fmtInt(cse.petrolSales)} petrol (${esc(dash(cse.petrolPeriod).replace(/\s*\((.*)\)$/, ": $1"))})</div></div>
-          ${role === "adjust" ? `<div class="kpi"><div class="k">High case for Japan</div><div class="v" data-v="adj"></div><div class="s" data-v="adjs"></div></div>` : ""}
+            <div class="s">${caseFigures(cse)}</div></div>
         </div>
         <section class="block" aria-labelledby="h-c">
           <div class="bhead"><h2 id="h-c">${role === "low" ? "Sales, first half of each year" : "Yearly sales"}</h2><span class="bnote">${esc(cse.market)}</span></div>
@@ -240,24 +372,7 @@ function casePage(role, route) {
       return {
         update(c) {
           const k = c.comparison();
-          if (role === "adjust") {
-            swap(q(root, '[data-v="adj"]'), k.high.adjustedForJapan ? fmtPct(k.high.keepRate, 1) : "–");
-            swap(q(root, '[data-v="adjs"]'), k.high.adjustedForJapan
-              ? `${fmtPct(k.high.keepRateUnadjusted, 1)} × ${fmtPct(k.japanKeepRate, 1)} ÷ ${fmtPct(cse.keepRate, 1)}`
-              : "Not adjusted: the keep rate in Japan is not known yet.");
-          }
-          let groups = caseGroups(c.data, cse);
-          if (isWarn) groups = groups.filter((g) => g.period === "Jan-Dec");
-          const names = [];
-          for (const g of groups) for (const p of g.parts) if (!p.dashed && !names.some((n) => n[0] === p.name)) names.push([p.name, p.fill]);
-          q(root, '[data-v="legend"]').innerHTML = names.map(([n, f]) => `<li><i style="background:${f}"></i>${esc(n)}</li>`).join("") +
-            (groups.some((g) => g.parts.some((p) => p.dashed)) ? `<li><i style="background:${C.lav};outline:1px dashed ${C.navy};outline-offset:-1px"></i>Part of a year</li>` : "");
-          const box = q(root, '[data-el="chart"]');
-          const w = widthOf(box, 720);
-          const from = groups.find((g) => matchPeriod(cse.petrolPeriod, g)), to = groups.find((g) => matchPeriod(cse.electricPeriod, g));
-          const nodes = stackedBars(groups, { w, h: w < 600 ? 300 : 360,
-            bracket: from && to ? { from: from.key, to: to.key, text: `${fmtPct(cse.keepRate, 0)} kept`, red: isWarn } : null });
-          drawSvg(box.querySelector("svg"), w, w < 600 ? 300 : 360, nodes, `${cse.label}: sales by period.`);
+          drawCaseChart(q(root, '[data-el="chart"]'), c.data, cse, { red: isWarn, onlyFullYears: isWarn, legend: q(root, '[data-v="legend"]') });
           if (isWarn) {
             const wr = k.warning.find((x) => x.key === cse.key);
             const ar = wr && wr.afterReturn;
@@ -278,9 +393,69 @@ function casePage(role, route) {
   };
 }
 
-export const cmpHigh = casePage("high", "comparison/high");
+/**
+ * The base case page: the keep rate in Japan (with a "?" on why it is the middle case), the
+ * yearly sales in Japan behind it, and the reference case (worldwide) as supporting evidence:
+ * its keep rate and its yearly sales. The reference block is hidden when there is no reference case.
+ */
+function mountBase(root, c, cse) {
+  const ref = caseOf(c.data, "reference");
+  root.innerHTML = `
+    <div class="kpis">
+      <div class="kpi hero" data-el="keep-rate"><div class="k"><span class="hgroup">Keep rate in ${esc(cse.market)}${helpBtn("base", "the base case")}</span></div><div class="v">${fmtPct(cse.keepRate, 1)}</div>
+        <div class="s">${caseFigures(cse)}</div></div>
+      ${ref ? `<div class="kpi" data-el="world-keep-rate"><div class="k"><span class="hgroup">${esc(ref.market)}, with petrol also still on sale${helpBtn("reference", "the supporting evidence")}</span></div><div class="v">${fmtPct(ref.keepRate, 1)}</div>
+        <div class="s">${caseFigures(ref)}</div></div>` : ""}
+    </div>
+    <section class="block" aria-labelledby="h-jp" data-v="jpblock"><div class="bhead"><h2 id="h-jp">Yearly sales in ${esc(cse.market)}</h2><span class="bnote" data-v="jpnote"></span></div>
+      <ul class="legend"><li><i style="background:${C.gbf}"></i>Petrol</li><li><i style="background:${C.navy}"></i>Electric</li></ul>
+      <div class="bbody" data-el="chart">${svgEl()}</div></section>
+    ${ref ? `<section class="block" aria-labelledby="h-ref"><div class="bhead"><h2 id="h-ref">Supporting evidence: yearly sales ${esc(String(ref.market).toLowerCase())}</h2><span class="bnote">${esc(ref.label)}</span></div>
+      <ul class="legend" data-v="legend"></ul>
+      <div class="bbody" data-el="world-chart">${svgEl()}</div></section>` : ""}`;
+  return {
+    update(c) {
+      const jb = japanKeepRateBasis(c.data);
+      const jpBlock = q(root, '[data-v="jpblock"]');
+      jpBlock.hidden = !jb;
+      if (jb) {
+        swap(q(root, '[data-v="jpnote"]'), cse.label);
+        const b3 = q(root, '[data-el="chart"]');
+        const w3 = Math.min(widthOf(b3, 720), 520);
+        const { nodes: n3, label: l3 } = japanNodes(jb, w3);
+        drawSvg(b3.querySelector("svg"), w3, 300, n3, l3);
+      }
+      if (ref) drawCaseChart(q(root, '[data-el="world-chart"]'), c.data, ref, { legend: q(root, '[data-v="legend"]') });
+    },
+  };
+}
+
+/**
+ * Yearly sales in Japan of the model behind the base case (no DOM): one stacked bar a
+ * year, petrol in grey and electric in navy, and a bracket from the petrol-only year to the
+ * electric year. Returns { nodes, label }.
+ */
+export function japanNodes(jb, w, h = 300) {
+  const years = [...new Set(jb.rows.map((r) => r.year))].sort((a, b) => a - b);
+  const groups = years.map((y) => {
+    const pt = jb.rows.filter((r) => r.year === y && r.fuel === "petrol" && r.sales > 0);
+    const el = jb.rows.filter((r) => r.year === y && r.fuel === "electric" && r.sales > 0);
+    const parts = [
+      ...pt.map((r, i) => ({ key: `p${i}`, value: r.sales, fill: C.gbf, label: fmtInt(r.sales), labelFill: C.ink, name: "Petrol", prov: `src:${r.source}` })),
+      ...el.map((r, i) => ({ key: `e${i}`, value: r.sales, fill: C.navy, label: fmtInt(r.sales), name: "Electric", prov: `src:${r.source}` })),
+    ];
+    const total = parts.reduce((a, x) => a + x.value, 0);
+    return { key: `y${y}`, label: String(y), year: y, parts, total, totalLabel: parts.length > 1 ? fmtInt(total) : "", totalClass: "lbl-ink" };
+  });
+  const nodes = stackedBars(groups, { w, h,
+    bracket: { from: `y${jb.petrol.year}`, to: `y${jb.electric.year}`, text: `${fmtPct(jb.keepRate, 0)} kept` } });
+  const label = `${jb.model}, Japan: ` + groups.map((g) => `${g.year} ${g.parts.map((p) => `${p.name.toLowerCase()} ${p.label}`).join(", ")}`).join("; ") + ".";
+  return { nodes, label };
+}
+
 export const cmpLow = casePage("low", "comparison/low");
-export const cmpAdjust = casePage("adjust", "comparison/adjust");
+export const cmpBase = casePage("base", "comparison/base");
+export const cmpHigh = casePage("high", "comparison/high");
 export const cmpWarning = casePage("warning", "comparison/warning");
 
 // ================================================================== After launch

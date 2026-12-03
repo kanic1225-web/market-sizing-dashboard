@@ -58,3 +58,9 @@ jp_petrol_model_2017	japan_petrol_model	Japan	The petrol model it replaces	petro
 jp_petrol_model_2018	japan_petrol_model	Japan	The petrol model it replaces	petrol	2018	Jan-Dec	12	1266	japan_deliveries	TRUE	
 jp_petrol_model_2019	japan_petrol_model	Japan	The petrol model it replaces	petrol	2019	Jan-Dec	12	997	japan_deliveries	TRUE	
 jp_petrol_model_2020	japan_petrol_model	Japan	The petrol model it replaces	petrol	2020	Jan-Dec	12	1416	japan_deliveries	TRUE	
+jp_petrol_model_2024	japan_petrol_model	Japan	The petrol model it replaces	petrol	2024	Jan-Dec	12	1200	japan_sales_2024_2025	TRUE	
+jp_petrol_model_2025	japan_petrol_model	Japan	The petrol model it replaces	petrol	2025	Jan-Dec	12	1571	japan_sales_2024_2025	FALSE	Last year of production
+jp_macan_petrol_2024	japan_macan	Japan	Macan	petrol	2024	Jan-Dec	12	2174	japan_sales_2024_2025		
+jp_macan_petrol_2025	japan_macan	Japan	Macan	petrol	2025	Jan-Dec	12	1518	japan_sales_2024_2025		
+jp_macan_electric_2024	japan_macan	Japan	Macan	electric	2024	Jan-Dec	12	0	japan_sales_2024_2025		
+jp_macan_electric_2025	japan_macan	Japan	Macan	electric	2025	Jan-Dec	12	1118	japan_sales_2024_2025		

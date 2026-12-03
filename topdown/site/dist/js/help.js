@@ -3,9 +3,9 @@
 // explanation; it closes on leaving, Escape, or a tap elsewhere. One popover for the page,
 // placed above the label (or below the control when there is no room above), so it never
 // covers the control it explains, and kept inside the screen.
-import { incomeCoverage, PARKING_RULES } from "./engine.js";
+import { incomeCoverage, PARKING_RULES, startingNumber, japanKeepRateBasis, yearsText, computeComparison } from "./engine.js";
 import { esc } from "./dom.js";
-import { fmtInt, fmtRate, fmtMillion } from "./format.js";
+import { fmtInt, fmtRate, fmtMillion, fmtPct } from "./format.js";
 
 const PRIVATE = "What you type stays on this device. It is never saved or sent.";
 
@@ -30,8 +30,86 @@ export function helpTexts(data) {
     years: "How many years a buyer keeps a car before buying the next one. It turns cars a year into households that own one (cars a year \u00d7 years), and households into cars a year (households \u00f7 years). This is our own assumption, not taken from a source.",
     tam: "TAM, the whole market: every household that could buy the car. It can pay for it, can park and charge it, and already has a car. Counted with the top-down method.",
     sam: "SAM, the part of the market we aim at: the households that fit the profiles of the customers we target. A plain count, with no guess of who will buy. Counted with the bottom-up method once the profiles are set.",
-    som: "SOM, the part of the market we expect to win: the households expected to own the car. Cars sold a year, from the comparison method, \u00d7 the years a buyer keeps a car.",
+    som: somHelp(data),
+    start: startHelp(data),
+    base: baseHelp(data),
+    reference: referenceHelp(data),
+    likely: likelyHelp(data),
   };
+}
+
+/** A chance in words: 0.9 -> "9 chances in 10", 0.95 -> "95 chances in 100". */
+export function chanceWords(p) {
+  const ten = p * 10;
+  if (Math.abs(ten - Math.round(ten)) < 1e-9) return `${Math.round(ten)} chances in 10`;
+  const hundred = p * 100;
+  return `${Number(hundred.toFixed(Math.abs(hundred - Math.round(hundred)) < 1e-9 ? 0 : 1))} chances in 100`;
+}
+
+/** The comparison at the data's defaults, or null when it cannot be worked out. */
+function comparisonOf(data) {
+  try { return computeComparison(data); } catch (e) { return null; }
+}
+
+/** The question mark of SOM: the big figure and the likely range beside it. */
+function somHelp(data) {
+  const k = comparisonOf(data);
+  const head = "SOM, the part of the market we expect to win: the households expected to own the car. Cars sold a year, from the comparison method, \u00d7 the years a buyer keeps a car. The big figure is the base case; ";
+  return head + (k && k.likely
+    ? "the range beside it is the likely range, which holds about 2 chances in 3. The Comparison page also shows the low and high cases."
+    : "the range runs from the low case to the high case.");
+}
+
+/** The question mark of the keep-rate chart: how the likely range is set, in three steps. */
+function likelyHelp(data) {
+  const k = comparisonOf(data);
+  if (!k || !k.likely) return "";
+  const L = k.likely, pc = (v) => fmtPct(v, 0);
+  return `How the likely range is set. 1. A bell curve centred on the base case (${k.base.label}, ${pc(k.base.keepRate)}). ` +
+    `2. The low and high cases (${pc(k.low.keepRate)} and ${pc(k.high.keepRate)}) mark the edges that hold ${chanceWords(L.endCasesChance)}. ` +
+    `3. The likely range is one spread each side of the centre, ${pc(L.keepRate.low)} to ${pc(L.keepRate.high)}: it holds about 2 chances in 3. ` +
+    "The two sides have their own spread, because the low and high cases are not the same distance from the base case.";
+}
+
+// Longer reasons for the short notes of the years that are not used (the chart shows the note).
+const NOT_USED_WHY = {
+  "older type": "it includes the older type",
+  "last year of production": "it was the last year of petrol production, and sales were probably raised by buyers who bought before the end",
+};
+
+/** The question mark of the starting number: which years are averaged, which are left out and why. */
+function startHelp(data) {
+  const st = startingNumber(data);
+  if (!st || !st.usedYears.length) return "";
+  const out = [`The average of the yearly sales in ${st.yearsText}.`];
+  for (const r of st.rows.filter((x) => !x.used)) {
+    const note = r.note.trim().toLowerCase();
+    out.push(`${r.year} is shown in grey but left out: ${NOT_USED_WHY[note] ?? (note || "not used")}.`);
+  }
+  if (st.missingYears.length) out.push(`${yearsText(st.missingYears)} are not known, so the chart leaves ${st.missingYears.length > 1 ? "them" : "it"} empty.`);
+  return out.join(" ");
+}
+
+const caseOf = (data, role) => data.comparison.cases.find((c) => c.role === role) ?? null;
+
+/** The question mark of the base case: how it is measured, and why it is the middle case. */
+function baseHelp(data) {
+  const jb = japanKeepRateBasis(data);
+  const lo = caseOf(data, "low"), hi = caseOf(data, "high");
+  const stillPetrol = jb && jb.rows.find((r) => r.fuel === "petrol" && r.year === jb.electric.year && r.sales > 0);
+  const rule = jb ? `Electric sales in ${jb.electric.year} \u00f7 petrol sales in ${jb.petrol.year}, the last year with no electric sales` +
+    (stillPetrol ? ` (petrol was still on sale in ${jb.electric.year}: ${fmtInt(stillPetrol.sales)} sold)` : "") + ". " : "";
+  return `${rule}The only case measured in Japan, so it is the middle of the estimate. Two things pull the car away from it, in opposite directions. ` +
+    `The car will have no petrol version, which pushes the rate up${hi ? `, as in the high case (${hi.label})` : ""}. ` +
+    `Sports car buyers care more about the engine, which pushes it down${lo ? `, as in the low case (${lo.label})` : ""}. We cannot say which wins.`;
+}
+
+/** The question mark of the reference case on the base case page: supporting evidence only. */
+function referenceHelp(data) {
+  const ref = caseOf(data, "reference"), base = caseOf(data, "base");
+  if (!ref || !base) return "";
+  return `Supporting evidence only, never in the range. ${ref.market}, with petrol also still on sale, ${fmtPct(ref.keepRate, 0)} was kept; in ${base.market}, ${fmtPct(base.keepRate, 0)}. ` +
+    `So ${base.market} behaves like the rest of the world, and petrol staying on sale holds the rate near ${fmtPct(ref.keepRate, 0)}.`;
 }
 
 /** The question mark of a rate step, from its row of the steps tab. */

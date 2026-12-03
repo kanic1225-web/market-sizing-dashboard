@@ -234,60 +234,144 @@ test("each step switches off and then passes everyone", () => {
   assert.equal(both.gap.step, null);
 });
 
-test("comparison: keep rates, range, per 100", () => {
+const JP = 1118 / 2174, DE = 6245 / 7275, AB = 1030 / 4867, WW = 45367 / 87355;
+
+test("comparison: three measured cases (low, base, high), range, per 100", () => {
   const c = E.computeComparison(D);
   const rate = (k) => c.cases.find((x) => x.key === k).keepRate;
   assert.equal(Math.round(rate("macan_germany") * 100), 86);
-  close(rate("macan_germany"), 6245 / 7275);
+  close(rate("macan_germany"), DE);
   assert.equal(Math.round(rate("abarth_europe") * 100), 21);
-  close(rate("abarth_europe"), 1030 / 4867);
+  close(rate("abarth_europe"), AB);
+  assert.equal(Math.round(rate("macan_japan") * 1000), 514);
+  close(rate("macan_japan"), JP);
   assert.equal(Math.round(rate("macan_worldwide") * 100), 52);
-  close(rate("macan_worldwide"), 45367 / 87355);
+  close(rate("macan_worldwide"), WW);
   assert.equal(Math.round(rate("dodge_charger_us") * 100), 6);
-  assert.equal(c.low.key, "abarth_europe");
-  assert.equal(c.high.key, "macan_germany");
-  assert.equal(c.high.adjustedForJapan, false);
-  assert.equal(c.japanFactor, null);
-  assert.equal(Math.round(c.per100.perYear.low), 21);
-  assert.equal(Math.round(c.per100.perYear.high), 86);
+  assert.deepEqual([c.low.key, c.base.key, c.high.key], ["abarth_europe", "macan_japan", "macan_germany"]);
+  assert.deepEqual([c.low.source, c.base.source, c.high.source], ["press_abarth", "japan_sales_2024_2025", "kba_fz10"]);
+  // nothing is derived: each case is its measured keep rate
+  close(c.low.keepRate, AB);
+  close(c.base.keepRate, JP);
+  close(c.high.keepRate, DE);
+  assert.deepEqual(c.range, { low: AB, high: DE, swapped: false, baseOutside: false });
+  assert.deepEqual([Math.round(c.per100.perYear.low), Math.round(c.per100.perYear.base), Math.round(c.per100.perYear.high)], [21, 51, 86]);
   assert.equal(c.per100.window, undefined);          // per year only (no months counted)
   // the starting number is in the data: cars a year, with the per 100 figures still given
-  assert.equal(c.cars.petrolSalesPerYear, (1374 + 1266 + 997 + 1416) / 4);
-  assert.equal(Math.round(c.cars.perYear.low), 267);
-  assert.equal(Math.round(c.cars.perYear.high), 1_084);
+  assert.equal(c.cars.petrolSalesPerYear, (1374 + 1266 + 997 + 1416 + 1200) / 5);
+  close(c.cars.perYear.base, 1250.6 * JP);
+  assert.deepEqual([Math.round(c.cars.perYear.low), Math.round(c.cars.perYear.base), Math.round(c.cars.perYear.high)], [265, 643, 1_074]);
+  assert.deepEqual(c.cars.capped, { low: false, base: false, high: false });
   assert.equal(c.status, "cars");
   const none = E.computeComparison({ ...D, settings: { ...D.settings, petrol_sales_per_year_japan: null } });
   assert.equal(none.cars, null);
   assert.equal(none.status, "per_100");
-  assert.ok(c.cases.filter((x) => x.setsRange).every((x) => x.role !== "warning"));
+  close(none.per100.perYear.base, 100 * JP);
+  assert.deepEqual(c.cases.filter((x) => x.setsRange).map((x) => x.role).sort(), ["base", "high", "low"]);
   assert.equal(Math.round(c.warning[0].afterReturn.change * 100), -89);
   assert.equal(Math.round(c.afterLaunch.perMonthFirst), 520);
   assert.equal(Math.round(c.afterLaunch.perMonthSecond), 462);
 });
 
-test("comparison: Japan adjustment", () => {
-  const c = E.computeComparison(D, { japanKeepRate: 0.4 });
-  close(c.japanFactor, 0.4 / (45367 / 87355));
-  close(c.high.keepRate, (6245 / 7275) * 0.4 / (45367 / 87355));
-  assert.equal(c.high.adjustedForJapan, true);
-  close(c.per100.perYear.high, 100 * c.high.keepRate);
+test("comparison: no Japan adjustment any more; the high case is Germany as measured", () => {
+  const c = E.computeComparison(D);
+  close(c.high.keepRate, DE);
+  for (const k of ["japanKeepRate", "japanFactor", "adjust"]) assert.equal(k in c, false, k);
+  for (const k of ["keepRateUnadjusted", "adjustedForJapan"]) assert.equal(k in c.high, false, k);
+  assert.equal("japan_keep_rate" in D.settings, false);
+  assert.equal(E.REQUIRED_SETTINGS.includes("japan_keep_rate"), false);
+  // an old input is ignored
+  close(E.computeComparison(D, { japanKeepRate: 0.4 }).high.keepRate, DE);
+  // the old role is not accepted
+  const tabs = structuredClone(SNAP.tabs);
+  tabs.comparison_cases.find((r) => r.role === "reference").role = "adjust";
+  assert.throws(() => E.dataFromTabs(tabs), /unknown role adjust/);
 });
 
-test("comparison: typed sales with and without a cap", () => {
+test("comparison: the reference case is shown but never enters the range", () => {
+  const c = E.computeComparison(D);
+  assert.deepEqual(c.reference.map((x) => [x.key, x.label, x.source]), [["macan_worldwide", "Macan, worldwide", "deliveries"]]);
+  close(c.reference[0].keepRate, WW);
+  assert.equal(c.cases.find((x) => x.role === "reference").setsRange, false);
+  assert.equal(c.cases.find((x) => x.role === "warning").setsRange, false);
+  // moving the reference case anywhere changes nothing in the result
+  const far = { ...D, comparison: { ...D.comparison, cases: D.comparison.cases.map((x) => (x.role === "reference" ? { ...x, keepRate: 0.99 } : x)) } };
+  const f = E.computeComparison(far);
+  assert.deepEqual([f.range, f.per100, f.cars], [c.range, c.per100, c.cars]);
+  // nor does dropping it
+  const noRef = { ...D, comparison: { ...D.comparison, cases: D.comparison.cases.filter((x) => x.role !== "reference") } };
+  assert.deepEqual(E.computeComparison(noRef).cars, c.cars);
+  assert.deepEqual(E.computeComparison(noRef).reference, []);
+});
+
+test("comparison: a missing or doubled range role is a DataError; base outside the range is flagged", () => {
+  for (const role of ["low", "base", "high"]) {
+    const gone = structuredClone(SNAP.tabs);
+    gone.comparison_cases = gone.comparison_cases.filter((r) => r.role !== role);
+    assert.throws(() => E.dataFromTabs(gone), (e) => e instanceof E.DataError && new RegExp(`exactly one ${role} case`).test(e.message), role);
+    const twice = structuredClone(SNAP.tabs);
+    twice.comparison_cases.push({ ...twice.comparison_cases.find((r) => r.role === role), key: "extra" });
+    assert.throws(() => E.dataFromTabs(twice), (e) => e instanceof E.DataError && /found 2/.test(e.message), role);
+    // computeComparison checks too (data built by hand)
+    const hand = { ...D, comparison: { ...D.comparison, cases: D.comparison.cases.filter((x) => x.role !== role) } };
+    assert.throws(() => E.computeComparison(hand), E.DataError);
+  }
+  // a base case above the high case keeps its role and value, and is flagged
+  const out = { ...D, comparison: { ...D.comparison, cases: D.comparison.cases.map((x) => (x.role === "base" ? { ...x, keepRate: 0.95 } : x)) } };
+  const o = E.computeComparison(out);
+  assert.equal(o.range.baseOutside, true);
+  assert.equal(o.base.keepRate, 0.95);
+  close(o.per100.perYear.base, 95);
+  close(o.range.high, DE);
+  // low above high: the range is reported as min / max, swapped (the base case, 51%, is then below it)
+  const sw = { ...D, comparison: { ...D.comparison, cases: D.comparison.cases.map((x) => (x.role === "low" ? { ...x, keepRate: 0.9 } : x)) } };
+  const s2 = E.computeComparison(sw);
+  assert.deepEqual([s2.range.low, s2.range.high, s2.range.swapped, s2.range.baseOutside], [DE, 0.9, true, true]);
+  close(s2.base.keepRate, JP);
+});
+
+test("comparison: the base case is worked out from the japan_macan rows", () => {
+  const rows = E.comparisonSeries(D, { group: "japan_macan" });
+  assert.deepEqual(rows.map((r) => [r.year, r.fuel, r.sales, r.market, r.source]).sort(),
+    [[2024, "electric", 0, "Japan", "japan_sales_2024_2025"], [2024, "petrol", 2174, "Japan", "japan_sales_2024_2025"],
+     [2025, "electric", 1118, "Japan", "japan_sales_2024_2025"], [2025, "petrol", 1518, "Japan", "japan_sales_2024_2025"]]);
+  const jb = E.japanKeepRateBasis(D);
+  // electric in the newest year / petrol in the last year with no electric sales
+  assert.deepEqual([jb.electric.year, jb.electric.sales, jb.petrol.year, jb.petrol.sales], [2025, 1118, 2024, 2174]);
+  close(jb.keepRate, JP);
+  // the base case row carries the same figures and periods (written by the build, not typed)
+  const b = D.comparison.cases.find((x) => x.role === "base");
+  assert.deepEqual([b.electricSales, b.electricPeriod, b.petrolSales, b.petrolPeriod, b.source],
+    [jb.electric.sales, String(jb.electric.year), jb.petrol.sales, String(jb.petrol.year), jb.electric.source]);
+  close(b.keepRate, jb.keepRate);
+  // the engine recomputes the keep rate from the row's two sales cells
+  const t = structuredClone(SNAP.tabs);
+  const row = t.comparison_cases.find((r) => r.role === "base");
+  row.electric_sales = 1000; row.keep_rate = 0.1;
+  close(E.computeComparison(E.dataFromTabs(t)).base.keepRate, 1000 / 2174);
+  // without the rows there is no basis
+  assert.equal(E.japanKeepRateBasis({ ...D, comparison: { ...D.comparison, series: D.comparison.series.filter((r) => r.group !== "japan_macan") } }), null);
+});
+
+test("comparison: typed sales with and without a cap (the cap holds all three)", () => {
   const c = E.computeComparison(D, { petrolSalesPerYear: 600 });
-  close(c.cars.perYear.low, 600 * 1030 / 4867);
-  close(c.cars.perYear.high, 600 * 6245 / 7275);
-  assert.equal(Math.round(c.cars.perYear.low), 127);
-  assert.equal(Math.round(c.cars.perYear.high), 515);
+  close(c.cars.perYear.low, 600 * AB);
+  close(c.cars.perYear.base, 600 * JP);
+  close(c.cars.perYear.high, 600 * DE);
+  assert.deepEqual([Math.round(c.cars.perYear.low), Math.round(c.cars.perYear.base), Math.round(c.cars.perYear.high)], [127, 309, 515]);
   assert.equal(c.status, "cars");
   const capped = E.computeComparison(D, { petrolSalesPerYear: 600, supplyCapPerYear: 300 });
-  assert.equal(capped.cars.perYear.high, 300);
-  close(capped.cars.perYear.low, 600 * 1030 / 4867);
-  assert.deepEqual(capped.cars.capped, { low: false, high: true });
+  assert.deepEqual([capped.cars.perYear.base, capped.cars.perYear.high], [300, 300]);
+  close(capped.cars.perYear.low, 600 * AB);
+  assert.deepEqual(capped.cars.capped, { low: false, base: true, high: true });
+  close(capped.cars.uncapped.perYear.base, 600 * JP);
+  const all = E.computeComparison(D, { petrolSalesPerYear: 600, supplyCapPerYear: 100 });
+  assert.deepEqual(all.cars.perYear, { low: 100, base: 100, high: 100 });
+  assert.deepEqual(all.cars.capped, { low: true, base: true, high: true });
   // the values in the settings tab are used when nothing is passed
   const fromData = E.computeComparison({ ...D, settings: { ...D.settings, petrol_sales_per_year_japan: 600, supply_cap_per_year: 300 } });
   assert.equal(fromData.cars.perYear.high, 300);
-  assert.deepEqual(E.defaultComparisonInputs(D), { japanKeepRate: null, petrolSalesPerYear: 1263.25, supplyCapPerYear: null });
+  assert.deepEqual(E.defaultComparisonInputs(D), { petrolSalesPerYear: 1250.6, supplyCapPerYear: null, endCasesChance: 0.9 });
 });
 
 test("market levels: each level in its own figures (TAM households, SAM not counted, SOM range)", () => {
@@ -301,12 +385,14 @@ test("market levels: each level in its own figures (TAM households, SAM not coun
   assert.equal(sam.households.value, null);
   assert.equal(sam.carsPerYear.value, null);
   assert.equal(som.carsPerYear.status, "cars");
-  assert.equal(Math.round(som.carsPerYear.high), 1_084);
+  assert.equal(Math.round(som.carsPerYear.base), 643);
+  assert.equal(Math.round(som.carsPerYear.high), 1_074);
   const per100 = E.computeMarketLevels({ ...D, settings: { ...D.settings, petrol_sales_per_year_japan: null } }).levels[2];
   assert.equal(per100.status, "needs_sales");
   assert.equal(per100.carsPerYear.status, "needs_sales");
   assert.equal(Math.round(per100.carsPerYear.per100.high), 86);
-  assert.deepEqual(per100.households, { low: null, high: null });
+  assert.equal(Math.round(per100.carsPerYear.per100.base), 51);
+  assert.deepEqual(per100.households, { low: null, base: null, high: null });
   const typed = E.computeMarketLevels(D, { comparison: { petrolSalesPerYear: 600 } }).levels[2];
   assert.equal(typed.carsPerYear.status, "cars");
   assert.equal(typed.status, "ok");
@@ -326,34 +412,33 @@ test("market levels: TAM and SOM in households, cars a year as the second figure
   assert.equal(tam.households.high, undefined);
   close(E.computeMarketLevels(D, { topDown: { rates: { has_car: "high" } } }).levels[0].carsPerYear.value,
     E.computeFunnel(D, { rates: { has_car: "high" } }).result.households / 5);
-  // the petrol sales are in the data: SOM is a range in cars a year, and x 5 years in households
+  // the petrol sales are in the data: SOM is the base case with a range, in cars a year, and x 5
+  // years in households
   assert.equal(som.status, "ok");
-  assert.equal(Math.round(som.carsPerYear.low), 267);
-  assert.equal(Math.round(som.carsPerYear.high), 1_084);
-  close(som.households.low, som.carsPerYear.low * 5);
-  close(som.households.high, som.carsPerYear.high * 5);
-  assert.deepEqual([E.roundTo100(som.households.low), E.roundTo100(som.households.high)], [1_300, 5_400]);
-  // SOM as a share of TAM: 0.53% to 2.17%; SAM must land between the SOM high end and TAM
-  close(m.share.low, som.households.low / tam.households.value);
-  close(m.share.high, som.households.high / tam.households.value);
-  assert.equal(Math.round(1 / m.share.low), 187);
-  assert.equal(Math.round(1 / m.share.high), 46);
-  assert.deepEqual(sam.bounds, { low: som.households.high, high: tam.households.value });
+  assert.deepEqual([Math.round(som.carsPerYear.low), Math.round(som.carsPerYear.base), Math.round(som.carsPerYear.high)], [265, 643, 1_074]);
+  for (const k of ["low", "base", "high"]) close(som.households[k], som.carsPerYear[k] * 5);
+  assert.deepEqual([E.roundTo100(som.households.low), E.roundTo100(som.households.base), E.roundTo100(som.households.high)], [1_300, 3_200, 5_400]);
+  // SOM as a share of TAM: 0.53%, 1.29% and 2.15%; SAM must land between the SOM likely high end
+  // (the figure the Overview shows) and TAM
+  for (const k of ["low", "base", "high"]) close(m.share[k], som.households[k] / tam.households.value);
+  assert.deepEqual([Math.round(1 / m.share.low), Math.round(1 / m.share.base), Math.round(1 / m.share.high)], [189, 78, 47]);
+  assert.deepEqual(sam.bounds, { low: som.likely.households.high, high: tam.households.value });
+  assert.ok(sam.bounds.low < som.households.high && sam.bounds.low > som.households.base);
   const waiting = E.computeMarketLevels({ ...D, settings: { ...D.settings, petrol_sales_per_year_japan: null } });
   assert.equal(waiting.levels[2].status, "needs_sales");
   assert.equal(waiting.levels[2].carsPerYear.low, null);
-  assert.deepEqual(waiting.share, { low: null, high: null });
+  assert.deepEqual(waiting.share, { low: null, base: null, high: null, likely: null });
+  assert.equal(waiting.levels[2].carsPerYear.base, null);
   assert.equal(waiting.levels[1].bounds.low, null);
-  // with sales of 600 a year: 127 to 515 cars a year
+  // with sales of 600 a year: 309 (127 to 515) cars a year
   const t = E.computeMarketLevels(D, { comparison: { petrolSalesPerYear: 600 } }).levels[2];
-  assert.equal(Math.round(t.carsPerYear.low), 127);
-  assert.equal(Math.round(t.carsPerYear.high), 515);
-  // a supply cap holds the high end, in cars a year and in households
+  assert.deepEqual([Math.round(t.carsPerYear.low), Math.round(t.carsPerYear.base), Math.round(t.carsPerYear.high)], [127, 309, 515]);
+  // a supply cap holds the base and the high end, in cars a year and in households
   const cap = E.computeMarketLevels(D, { comparison: { petrolSalesPerYear: 600, supplyCapPerYear: 300 } }).levels[2];
-  assert.equal(cap.carsPerYear.high, 300);
-  assert.deepEqual(cap.carsPerYear.capped, { low: false, high: true });
+  assert.deepEqual([cap.carsPerYear.base, cap.carsPerYear.high], [300, 300]);
+  assert.deepEqual(cap.carsPerYear.capped, { low: false, base: true, high: true });
   assert.equal(cap.carsPerYear.supplyCap, 300);
-  assert.equal(cap.households.high, 1_500);
+  assert.deepEqual([cap.households.base, cap.households.high], [1_500, 1_500]);
   // other years, other filters
   const y = E.computeMarketLevels(D, { yearsBuyerKeepsCar: 10, topDown: { ages: "all" } });
   close(y.levels[0].carsPerYear.value, E.computeFunnel(D, { ages: "all" }).result.households / 10);
@@ -365,9 +450,12 @@ test("market levels: TAM and SOM in households, cars a year as the second figure
   assert.equal(n.levels[0].carsPerYear.status, "needs_years");
   assert.equal(n.levels[0].carsPerYear.value, null);
   assert.equal(n.levels[2].status, "needs_years");
-  assert.deepEqual(n.levels[2].households, { low: null, high: null });
-  assert.equal(Math.round(n.levels[2].carsPerYear.high), 1_084);
-  assert.deepEqual(n.share, { low: null, high: null });
+  assert.deepEqual(n.levels[2].households, { low: null, base: null, high: null });
+  assert.equal(Math.round(n.levels[2].carsPerYear.high), 1_074);
+  assert.deepEqual(n.share, { low: null, base: null, high: null, likely: null });
+  // the likely range in cars a year is still there; in households it needs the years
+  assert.equal(Math.round(n.levels[2].likely.carsPerYear.high), 905);
+  assert.equal(n.levels[2].likely.households, null);
 });
 
 test("age and income are two steps; the unrecorded gap drops at the first one that is on", () => {
@@ -439,14 +527,36 @@ test("dataFromTabs rejects malformed input", () => {
   assert.equal(E.dataFromTabs(SNAP.tabs).settings.all_households, 55_665_000);
 });
 
-test("starting number of the comparison: average of the used years", () => {
+test("starting number of the comparison: average of the five used years", () => {
   const st = E.startingNumber(D);
   assert.deepEqual(st.rows.map((r) => [r.year, r.sales, r.used]),
-    [[2016, 1533, false], [2017, 1374, true], [2018, 1266, true], [2019, 997, true], [2020, 1416, true]]);
+    [[2016, 1533, false], [2017, 1374, true], [2018, 1266, true], [2019, 997, true], [2020, 1416, true],
+     [2024, 1200, true], [2025, 1571, false]]);
   assert.equal(st.rows[0].note, "Older type");
-  assert.equal(st.average, 1263.25);
+  // 2025 is shown but not used (last year of production)
+  const r25 = st.rows.find((r) => r.year === 2025);
+  assert.equal(r25.note, "Last year of production");
+  assert.equal(r25.source, "japan_sales_2024_2025");
+  assert.equal(st.rows.find((r) => r.year === 2024).source, "japan_sales_2024_2025");
+  close(st.average, (1374 + 1266 + 997 + 1416 + 1200) / 5);
+  assert.equal(st.average, 1250.6);
   assert.equal(st.value, st.average);           // the setting is the average, worked out in the build
-  assert.deepEqual(st.years, [2017, 2020]);
+  assert.deepEqual(st.years, [2017, 2024]);
+  assert.deepEqual(st.usedYears, [2017, 2018, 2019, 2020, 2024]);
+  assert.equal(st.yearsText, "2017 to 2020 and 2024");
+  // 2021 to 2023 are not known: no rows (never zero), reported as a gap
+  assert.deepEqual(st.missingYears, [2021, 2022, 2023]);
+  assert.ok(!st.rows.some((r) => r.year >= 2021 && r.year <= 2023));
+});
+
+test("yearsText joins runs of years", () => {
+  assert.equal(E.yearsText([2017, 2018, 2019, 2020, 2024]), "2017 to 2020 and 2024");
+  assert.equal(E.yearsText([2017, 2018, 2019, 2020]), "2017 to 2020");
+  assert.equal(E.yearsText([2021, 2022, 2023]), "2021 to 2023");
+  assert.equal(E.yearsText([2016, 2018, 2019, 2024]), "2016, 2018, 2019 and 2024");
+  assert.equal(E.yearsText([2024, 2025]), "2024 and 2025");
+  assert.equal(E.yearsText([2024]), "2024");
+  assert.equal(E.yearsText([]), "");
 });
 
 test("rate steps come from the steps tab: rename or add one with data only", () => {
@@ -464,13 +574,159 @@ test("rate steps come from the steps tab: rename or add one with data only", () 
 
 test("limits tab: optional, checked, in order", () => {
   assert.equal(E.limitsOf(D, "top-down").length, 12);
-  assert.equal(E.limitsOf(D, "comparison").length, 9);
+  assert.equal(E.limitsOf(D, "comparison").length, 10);
   assert.equal(E.limitsOf(D, "bottom-up").length, 0);
-  assert.deepEqual(E.limitsOf(D, "comparison").map((r) => r.order), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
-  assert.equal(E.limitsOf(D, "comparison")[2].title, "The starting number is old");
+  assert.deepEqual(E.limitsOf(D, "comparison").map((r) => r.order), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  assert.equal(E.limitsOf(D, "comparison")[2].title, "The starting number mixes two kinds of figure");
   for (const r of D.limits) assert.ok(r.effect in E.LIMIT_EFFECTS, r.title);
   const without = structuredClone(SNAP.tabs); delete without.limits;
   assert.deepEqual(E.dataFromTabs({ tabs: without }).limits, []);
   const bad = structuredClone(SNAP.tabs); bad.limits[0].effect = "too_big";
   assert.throws(() => E.dataFromTabs({ tabs: bad }), /effect must be one of/);
+});
+
+// ------------------------------------------------------------------ the likely range
+
+test("likely range: the normal quantile helper", () => {
+  close(E.normalQuantile(0.5), 0);
+  close(E.normalQuantile(0.95), 1.6448536, 1e-6);
+  close(E.normalQuantile(0.975), 1.9599640, 1e-6);
+  close(E.normalQuantile(0.01), -2.3263479, 1e-6);           // the tails, both sides
+  close(E.normalQuantile(0.999), 3.0902323, 1e-6);
+  close(E.normalQuantile(0.2), -E.normalQuantile(0.8), 1e-12);
+  // two-sided: how many spreads from the centre hold the chance
+  close(E.endCasesZ(0.9), 1.6449, 1e-4);
+  close(E.endCasesZ(0.95), 1.9600, 1e-4);
+  close(E.endCasesZ(2 * 0.9772498680518208 - 1), 2, 1e-8);    // 95.45% = two spreads
+  close(E.LIKELY_RANGE_CHANCE, 0.6827, 1e-4);                  // one spread each side: about 2 in 3
+  for (const bad of [0, 1, -0.1, 1.5, NaN, null, "0.9"]) {
+    assert.throws(() => E.endCasesZ(bad), E.DataError, String(bad));
+    assert.throws(() => E.normalQuantile(bad), E.DataError, String(bad));
+  }
+});
+
+test("likely range: defaults (end cases hold 9 chances in 10)", () => {
+  const c = E.computeComparison(D);
+  assert.equal(D.settings.end_cases_chance, 0.9);
+  assert.equal(c.endCasesChance, 0.9);
+  const L = c.likely;
+  close(L.z, E.endCasesZ(0.9));
+  // each side has its own spread: (base - low) / z and (high - base) / z
+  close(L.spread.low, (JP - AB) / L.z);
+  close(L.spread.high, (DE - JP) / L.z);
+  assert.ok(L.spread.high > L.spread.low);
+  close(L.keepRate.low, JP - L.spread.low);
+  close(L.keepRate.high, JP + L.spread.high);
+  assert.deepEqual([(L.keepRate.low * 100).toFixed(1), (L.keepRate.high * 100).toFixed(1)], ["33.0", "72.3"]);
+  // inside the end cases, around the base case
+  assert.ok(c.range.low < L.keepRate.low && L.keepRate.low < JP && JP < L.keepRate.high && L.keepRate.high < c.range.high);
+  close(L.per100.low, 100 * L.keepRate.low);
+  close(L.per100.high, 100 * L.keepRate.high);
+  // cars a year: 413 to 905 (base 643), with no cap
+  close(L.cars.perYear.low, 1250.6 * L.keepRate.low);
+  assert.deepEqual([Math.round(L.cars.perYear.low), Math.round(c.cars.perYear.base), Math.round(L.cars.perYear.high)], [413, 643, 905]);
+  assert.deepEqual(L.cars.capped, { low: false, high: false });
+  close(L.chance, E.LIKELY_RANGE_CHANCE);
+  // the end cases stay as they were
+  assert.deepEqual([Math.round(c.cars.perYear.low), Math.round(c.cars.perYear.high)], [265, 1_074]);
+  // households (x 5 years) and the share of TAM
+  const m = E.computeMarketLevels(D);
+  const [tam, , som] = m.levels;
+  close(som.likely.households.low, L.cars.perYear.low * 5);
+  close(som.likely.households.high, L.cars.perYear.high * 5);
+  assert.deepEqual([R(som.likely.households.low), R(som.households.base), R(som.likely.households.high)], [2_100, 3_200, 4_500]);
+  assert.deepEqual([R(som.households.low), R(som.households.high)], [1_300, 5_400]);   // end cases kept
+  close(m.share.likely.low, som.likely.households.low / tam.households.value);
+  close(m.share.likely.high, som.likely.households.high / tam.households.value);
+  assert.deepEqual([(m.share.likely.low * 100).toFixed(1), (m.share.base * 100).toFixed(1), (m.share.likely.high * 100).toFixed(1)], ["0.8", "1.3", "1.8"]);
+  assert.equal(Math.round(1 / m.share.base), 78);
+  assert.deepEqual(som.likely.per100, L.per100);
+  assert.deepEqual(som.likely.carsPerYear, { low: L.cars.perYear.low, high: L.cars.perYear.high, capped: L.cars.capped });
+});
+
+test("likely range: another end-cases chance, from the settings or the options", () => {
+  // 0.95: the ends are 1.96 spreads out, so the likely range is narrower
+  const c95 = E.computeComparison(D, { endCasesChance: 0.95 });
+  assert.deepEqual([(c95.likely.keepRate.low * 100).toFixed(1), (c95.likely.keepRate.high * 100).toFixed(1)], ["36.0", "69.0"]);
+  const d95 = { ...D, settings: { ...D.settings, end_cases_chance: 0.95 } };
+  assert.deepEqual(E.computeComparison(d95).likely, c95.likely);
+  assert.equal(E.computeMarketLevels(d95).levels[2].likely.households.high, c95.likely.cars.perYear.high * 5);
+  // two spreads (about 95.45%): the likely ends are exactly halfway to the end cases, 36.3% and 68.6%
+  const two = E.computeComparison(D, { endCasesChance: 2 * 0.9772498680518208 - 1 }).likely;
+  close(two.keepRate.low, (AB + JP) / 2, 1e-8);
+  close(two.keepRate.high, (JP + DE) / 2, 1e-8);
+  assert.deepEqual([(two.keepRate.low * 100).toFixed(1), (two.keepRate.high * 100).toFixed(1)], ["36.3", "68.6"]);
+  // a smaller chance puts the ends fewer spreads out: a wider likely range
+  const c80 = E.computeComparison(D, { endCasesChance: 0.8 }).likely;
+  assert.ok(c80.keepRate.low < E.computeComparison(D).likely.keepRate.low);
+  // empty: no likely range (the pages show the end cases)
+  assert.equal(E.computeComparison({ ...D, settings: { ...D.settings, end_cases_chance: null } }).likely, null);
+  assert.equal(E.computeComparison(D, { endCasesChance: null }).likely, null);
+  assert.equal(E.computeMarketLevels({ ...D, settings: { ...D.settings, end_cases_chance: null } }).levels[2].likely, null);
+});
+
+test("likely range: the supply cap holds each likely end, with its own flag", () => {
+  const a = E.computeComparison(D, { supplyCapPerYear: 800 });
+  assert.equal(a.likely.cars.perYear.high, 800);
+  assert.equal(Math.round(a.likely.cars.perYear.low), 413);
+  assert.deepEqual(a.likely.cars.capped, { low: false, high: true });
+  assert.equal(Math.round(a.likely.cars.uncapped.high), 905);
+  assert.deepEqual(a.cars.capped, { low: false, base: false, high: true });
+  const b = E.computeComparison(D, { supplyCapPerYear: 400 });
+  assert.deepEqual(b.likely.cars.perYear, { low: 400, high: 400 });
+  assert.deepEqual(b.likely.cars.capped, { low: true, high: true });
+  // the keep rates and per 100 are not capped
+  close(b.likely.keepRate.high, E.computeComparison(D).likely.keepRate.high);
+  const m = E.computeMarketLevels(D, { comparison: { supplyCapPerYear: 800 } }).levels[2];
+  assert.equal(m.likely.households.high, 800 * 5);
+  // per 100 only (no starting number): a likely range of keep rates, none in cars
+  const none = E.computeComparison({ ...D, settings: { ...D.settings, petrol_sales_per_year_japan: null } });
+  assert.equal(none.likely.cars, null);
+  assert.deepEqual([Math.round(none.likely.per100.low), Math.round(none.likely.per100.high)], [33, 72]);
+  const mn = E.computeMarketLevels({ ...D, settings: { ...D.settings, petrol_sales_per_year_japan: null } }).levels[2];
+  assert.deepEqual([mn.likely.carsPerYear, mn.likely.households], [null, null]);
+});
+
+test("likely range: an end-cases chance outside (0, 1) is a DataError", () => {
+  for (const bad of [0, 1, 1.2, -0.5, "nine in ten", true]) {
+    assert.throws(() => E.computeComparison(D, { endCasesChance: bad }), E.DataError, String(bad));
+    // in the settings tab: the whole data is rejected (the page then uses the saved copy)
+    const tabs = structuredClone(SNAP.tabs);
+    tabs.settings.find((r) => r.key === "end_cases_chance").value = bad;
+    assert.throws(() => E.dataFromTabs(tabs), (e) => e instanceof E.DataError && /end_cases_chance/.test(e.message), String(bad));
+  }
+  // the key is required; an empty value is fine (no likely range)
+  assert.ok(E.REQUIRED_SETTINGS.includes("end_cases_chance"));
+  const gone = structuredClone(SNAP.tabs);
+  gone.settings = gone.settings.filter((r) => r.key !== "end_cases_chance");
+  assert.throws(() => E.dataFromTabs(gone), /setting end_cases_chance is missing/);
+  const empty = structuredClone(SNAP.tabs);
+  empty.settings.find((r) => r.key === "end_cases_chance").value = null;
+  assert.equal(E.computeComparison(E.dataFromTabs(empty)).likely, null);
+});
+
+test("likely range: none when the base case is outside the range or the cases are swapped", () => {
+  const out = { ...D, comparison: { ...D.comparison, cases: D.comparison.cases.map((x) => (x.role === "base" ? { ...x, keepRate: 0.95 } : x)) } };
+  const o = E.computeComparison(out);
+  assert.equal(o.range.baseOutside, true);
+  assert.equal(o.likely, null);
+  assert.equal(o.endCasesChance, 0.9);
+  // the end cases are still there, unchanged
+  assert.deepEqual([Math.round(o.cars.perYear.low), Math.round(o.cars.perYear.high)], [265, 1_074]);
+  const mo = E.computeMarketLevels(out);
+  assert.equal(mo.levels[2].likely, null);
+  assert.equal(mo.share.likely, null);
+  assert.equal(mo.levels[1].bounds.low, mo.levels[2].households.high);    // SAM falls back to the high case
+  // swapped: low above high (the base case is then below both)
+  const sw = { ...D, comparison: { ...D.comparison, cases: D.comparison.cases.map((x) => (x.role === "low" ? { ...x, keepRate: 0.9 } : x)) } };
+  assert.equal(E.computeComparison(sw).likely, null);
+  // swapped with the base case between them: still no band (the cases are mixed up)
+  const sw2 = { ...D, comparison: { ...D.comparison, cases: D.comparison.cases.map((x) => (x.role === "low" ? { ...x, keepRate: DE } : x.role === "high" ? { ...x, keepRate: AB } : x)) } };
+  const s2 = E.computeComparison(sw2);
+  assert.deepEqual([s2.range.swapped, s2.range.baseOutside, s2.likely], [true, false, null]);
+  // a base case on an end case: that side has no spread
+  const edge = { ...D, comparison: { ...D.comparison, cases: D.comparison.cases.map((x) => (x.role === "base" ? { ...x, keepRate: DE } : x)) } };
+  const e = E.computeComparison(edge).likely;
+  assert.equal(e.spread.high, 0);
+  close(e.keepRate.high, DE);
 });

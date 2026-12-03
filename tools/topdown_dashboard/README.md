@@ -13,11 +13,11 @@ The page is public. Nothing in `topdown/site/dist/` or `topdown/app_data/` names
 being sized, a person, the university or the project. The car is "the car"; the model it
 replaces is "the petrol model it replaces". Comparison cases are named as in the public
 statistics they come from (Macan, Abarth, Dodge Charger, the model rows of the German
-table), and only in the `comparison_cases`, `comparison_series` and `sources` tabs (plus the
-note of one comparison setting). The yearly sales in Japan of the petrol model it replaces are
+table), and only in the `comparison_cases`, `comparison_series` and `sources` tabs. The yearly sales in Japan of the petrol model it replaces are
 the series `japan_petrol_model` (model "The petrol model it replaces"); the maker's name appears
-only in that source's credit line. The interface code names none of them: case names on screen
-come from the data. The tests check this.
+only in the sources tab (the credit lines, and the name of the 2024 and 2025 sales source), never
+in a source key, a series row of that model, the settings or the limits. The interface code names
+none of them: case names on screen come from the data. The tests check this.
 
 ## Files
 
@@ -45,8 +45,8 @@ From the project folder:
 python3 -I tools/topdown_dashboard/build_data.py            # about 1 s
 node tools/topdown_dashboard/print_funnel.mjs               # default funnel table
 python3 -I tools/topdown_dashboard/copy_map.py              # map data for the Charging page
-node --test tools/topdown_dashboard/tests/*.test.mjs        # 95 Node tests
-cd tools/topdown_dashboard && python3 -I -m unittest discover -s tests -p "test_*.py"   # 41 tests, about 5 s
+node --test tools/topdown_dashboard/tests/*.test.mjs        # 128 Node tests
+cd tools/topdown_dashboard && python3 -I -m unittest discover -s tests -p "test_*.py"   # 44 tests, about 6 s
 cd topdown/site && npx -y wrangler@4 dev                    # run it locally
 ```
 
@@ -121,12 +121,15 @@ displayed text, so a cell shown as `0.91` is read as 0.91); percent display is f
 | default_lot_areas | all | `all` or `\|`-separated area groups |
 | default_lot_buildings | housing | `all` or `\|`-separated: housing, not_housing, no_label |
 | default_car_weight_kg / width_mm / length_mm / height_mm | 1750 / 1800 / 4400 / 1300 | example values, not a real car |
-| petrol_sales_per_year_japan | 1,263.25 | yearly sales in Japan of the petrol model the car replaces: the average of the `japan_petrol_model` rows that are used (2017 to 2020: 1,374, 1,266, 997, 1,416), worked out by `build_data.py`, never typed; empty = Comparison shows per 100 petrol cars only (no viewer input) |
-| japan_keep_rate | empty | Macan keep rate in Japan; empty = no Japan adjustment |
+| petrol_sales_per_year_japan | 1,250.6 | yearly sales in Japan of the petrol model the car replaces: the average of the `japan_petrol_model` rows that are used, five years: 2017 to 2020 and 2024 (1,374, 1,266, 997, 1,416, 1,200), worked out by `build_data.py`, never typed. The note names the years and figures and why 2016 and 2025 are left out; 2021 to 2023 are not known. Empty = Comparison shows per 100 petrol cars only (no viewer input) |
 | supply_cap_per_year | empty | cars a year; empty = no cap |
+| end_cases_chance | 0.9 | the chance that the car lands between the low and the high case (0.9 = 9 chances in 10); our assumption. It sets the width of the likely range (see "Comparison" under the engine). A number between 0 and 1 (not 0 or 1; anything else is a `DataError`, so a bad sheet falls back to the snapshot); empty = no likely range (the pages show the end cases). The "one spread each side" band (about 2 chances in 3) is fixed, not a setting |
 | years_buyer_keeps_car | 5 | our assumption (no source). On the Overview it turns cars a year into households that own one (SOM: cars a year x years) and households into cars a year (TAM's second line: households / years). Viewer default of the panel's "years" box (URL `yk`) |
 
-No months setting: the comparison method is per year only.
+No months setting: the comparison method is per year only. There is no keep-rate setting: the
+old `japan_keep_rate` (the "Japan adjustment" of the high case) was removed; the keep rate in
+Japan is now the base case's row of `comparison_cases`. A sheet that still has the row is fine
+(extra settings are ignored).
 
 All keys are required (the comparison ones may be empty).
 
@@ -186,16 +189,30 @@ links that still carry their parameters (`ev`, `owns`, `two_cars`, `off=open_to_
 
 | key | role | electric / petrol | keep rate |
 |---|---|---|---|
-| macan_germany | high | 6,245 (2025) / 7,275 (2023) | 85.8% |
 | abarth_europe | low | 1,030 (Jan-Jun 2025) / 4,867 (Jan-Jun 2024) | 21.2% |
-| macan_worldwide | adjust | 45,367 (2025) / 87,355 (2023) | 51.9% |
+| macan_japan | base | 1,118 (2025) / 2,174 (2024) | 51.4% |
+| macan_germany | high | 6,245 (2025) / 7,275 (2023) | 85.8% |
+| macan_worldwide | reference | 45,367 (2025) / 87,355 (2023) | 51.9% |
 | dodge_charger_us | warning | 7,421 (2025) / 120,880 (2023, Charger + Challenger) | 6.1% |
 
-`role`: high / low set the range (exactly one of each is required); adjust is used only for
-the Japan adjustment; warning is shown but never in the range (`context` is also accepted
-for future rows). The engine recomputes the keep rate from the two sales cells when both are
-numbers and uses `keep_rate` only when one is empty. The JAIA Abarth-in-Japan figures are
-not used.
+`role`: three measured cases set the result, nothing is derived or scaled: `low` and `high` the
+range, `base` the middle and the headline number (exactly one of each is required; a missing or
+doubled one is a `DataError`, and the Worker then serves the snapshot). `reference` is supporting
+evidence only and `warning` a warning: both are shown, never in the range (`context` is also
+accepted for future rows). Any other role (the old `adjust` too) is a `DataError`.
+- Base, Macan in Japan: the only case measured in Japan. Electric sales 2025 ÷ petrol sales 2024
+  (the last year with no electric sales; the petrol version stayed on sale in 2025). Its figures,
+  periods, keep rate and note are written by `build_data.py` from the `japan_macan` rows
+  (`japan_keep_rate`, `base_case_note`), never typed. It is the middle case because two things
+  pull the car away from it in opposite directions: the car will have no petrol version (pushes
+  the rate up, as in Germany), and sports car buyers care more about the engine (pushes it down,
+  as with Abarth); we cannot say which wins. The outer range is not narrowed by it.
+- High, Macan in Germany: as measured (no Japan adjustment any more).
+- Reference, Macan worldwide: shows that Japan behaves like the rest of the world (51.4% against
+  51.9%) and that petrol staying on sale holds the rate near 52%. Shown on the Base case page only.
+
+The engine recomputes the keep rate from the two sales cells when both are numbers and uses
+`keep_rate` only when one is empty. The JAIA Abarth-in-Japan figures are not used.
 
 ### comparison_series (key, group, market, model, fuel, year, period, months, sales, source)
 
@@ -206,11 +223,18 @@ The tables behind the detail views, cut to what the comparison pages need. `grou
 - `worldwide_deliveries`: the delivery table in `comparison/SOURCES.md`, the Macan columns and
   the total only (2021 to 2025, blank cells left out, not zero).
 - `dodge_us`, `abarth_europe`: the press figures (each checked to appear in SOURCES.md).
-- `japan_petrol_model`: yearly deliveries in Japan of the petrol model it replaces, 2016 to 2020
-  (car maker's annual reports, the last section of `comparison/SOURCES.md`; each figure checked
-  there). Column `used` = FALSE for 2016 (it includes the older type; `note` = "Older type", the
-  short reason shown on the chart). The setting `petrol_sales_per_year_japan` is the average of
-  the used rows. Keys `jp_petrol_model_<year>`.
+- `japan_petrol_model`: yearly sales in Japan of the petrol model it replaces. 2016 to 2020:
+  deliveries from the car maker's annual reports (the last section of `comparison/SOURCES.md`; each
+  figure checked there; source `japan_deliveries`). 2024 (1,200) and 2025 (1,571): sales supplied by
+  the car maker (source `japan_sales_2024_2025`, no file to check). 2021 to 2023 are not known and
+  have no row (a gap, never zero). Column `used` = FALSE for 2016 (`note` "Older type": it includes
+  the older type) and 2025 (`note` "Last year of production": it is probably raised by buyers who
+  bought before petrol production ended; our reading). The setting `petrol_sales_per_year_japan`
+  is the average of the used rows (2017 to 2020 and 2024). Keys `jp_petrol_model_<year>`.
+- `japan_macan`: yearly sales of the Macan in Japan (source `japan_sales_2024_2025`): petrol 2,174
+  (2024) and 1,518 (2025), electric 0 (2024) and 1,118 (2025). The base case (`macan_japan` in
+  `comparison_cases`) is worked out from these rows. Keys `jp_macan_<fuel>_<year>`. Market "Japan" is shared with
+  `japan_petrol_model`, so the pages pick these rows by `group`.
 
 Optional columns `used` (empty = TRUE) and `note`. Keys look like `de_macan_electric_2025`, `de_macan_all_2026_jan_oct`,
 `world_macan_petrol_2023`, `us_dodge_charger_electric_2026_jan_sep`, `eu_abarth_all_2025_h1`.
@@ -220,12 +244,15 @@ Optional columns `used` (empty = TRUE) and `note`. Keys look like `de_macan_elec
 Credit lines as required by the SOURCES.md files (housing survey, condo survey, PLATEAU,
 Tokyo chargers, census boundaries of the map, KBA with "data edited"), plus the tax agency
 salary table, the parking listings, the delivery releases, the Abarth and Dodge press reports,
-the car maker's annual reports (deliveries in Japan), and the three sources of the has-a-car
+the car maker's annual reports (deliveries in Japan), the car maker's sales in Japan for 2024 and
+2025 (credit line "Porsche", the owner's wording), and the three sources of the has-a-car
 step (2014 family income survey, consumer confidence survey, JAMA report; credit lines in
 Japanese, kept exactly).
 - `name`: plain English name shown on the Sources page.
 - `url`: from the SOURCES.md files (the step sources: the two e-Stat tables and the JAMA report).
-  Empty when there is no public link (the parking limits we collected ourselves).
+  Empty when there is no public link (the parking limits we collected ourselves, and the sales in
+  Japan for 2024 and 2025 supplied by the car maker). The Sources page then shows "No public link"
+  and the source's `used_for` instead of a link; no link is made up.
 - `used_in`: where the interface uses the source, `route#element; route#element`, for example
   `top-down/income#histogram; top-down/overview#step-income`. Routes and element keys are
   listed in `topdown/site/dist/js/registry.js`. The column is built from the `USED_IN` table in
@@ -248,6 +275,9 @@ Terms of use (shown in the "Terms of use" table of the Sources page; in `build_d
   "Porsche Newsroom terms and conditions", `Quoted figures only`, condition "The site says its
   content is meant for journalists and not for commercial use. We quote only published figures
   and name the source."
+- `japan_sales_2024_2025` (sales in Japan, 2024 and 2025, supplied by the car maker; the owner
+  decided they may be shown): licence and terms "No published terms of use", no terms link,
+  `Not addressed`, condition "We show the figures with the credit Porsche.", checked 2026-12-03.
 
 ### step_figures (step, label, value, population, year, source) — optional
 
@@ -261,7 +291,7 @@ the step's low / start / high marks. `value` is a share; `source` is a key of th
 
 ### limits (method, order, title, text, effect, where) — optional
 
-The weak points of each method, shown on its Limits page (Top-down 12 rows, Comparison 9;
+The weak points of each method, shown on its Limits page (Top-down 12 rows, Comparison 10;
 Bottom-up none). `method`: `top-down` or `comparison`. `effect`: `too_high`, `too_low` or
 `either` (tag "Makes the result too high", "Makes the result too low", "Could go either way").
 `where`: zero or more jump targets in the form of the sources' `used_in` (`route#element; ...`),
@@ -269,7 +299,8 @@ shown as "See it" links that jump and highlight like the Sources page; `ui.test.
 target exists. `text` may hold `{setting_key}` (today `{years_buyer_keeps_car}`): the page puts
 in that setting's value, so the text cannot go stale. Other numbers in a limit's text are typed;
 the share of under-45 households in "The age filter is our choice" (14% = 61,900 of 442,800 at 20M
-yen) is checked against the income tab by `test_build_data.py`.
+yen) is checked against the income tab by `test_build_data.py`. "The likely range rests on three assumptions" (comparison, last row) types
+"9 chances in 10" and "1 in 3": update it by hand if `end_cases_chance` changes.
 
 ## Worker
 
@@ -414,29 +445,64 @@ Helpers for the detail tabs:
 
 ### Comparison
 
-`computeComparison(data, { japanKeepRate, petrolSalesPerYear, supplyCapPerYear })`
-(defaults from settings; null / empty = not known) returns:
+`computeComparison(data, { petrolSalesPerYear, supplyCapPerYear, endCasesChance })`
+(defaults from settings; null / empty = not known; `endCasesChance` outside (0, 1) is a
+`DataError`; other keys, such as the old `japanKeepRate`, are ignored) returns:
 
 ```
 { cases: [ { key, label, market, role, electricSales, electricPeriod, petrolSales,
-             petrolPeriod, keepRate, note, source, setsRange } ],
-  low:  { key, label, keepRate },
-  high: { key, label, keepRateUnadjusted, keepRate, adjustedForJapan },
-  adjust: { key, label, keepRate }, japanKeepRate, japanFactor,      // factor null when no input
-  range: { low, high, swapped },          // min and max of low case and high case used
+             petrolPeriod, keepRate, note, source, setsRange } ],   // setsRange: low, base, high
+  low:  { key, label, market, keepRate, source },
+  base: { key, label, market, keepRate, source },   // the headline number
+  high: { key, label, market, keepRate, source },
+  reference: [ { key, label, market, keepRate, source, note } ],   // never in the range
+  range: { low, high, swapped, baseOutside },  // min and max of the low and high cases
   warning: [ { key, label, keepRate, note, afterReturn: { before, after, period, change } } ],
   afterLaunch: { perMonthFirst, perMonthSecond, firstPeriod, secondPeriod, change },
-  per100: { perYear: { low, high } },     // per 100 petrol cars a year
-  cars: null | { petrolSalesPerYear, supplyCapPerYear, perYear: { low, high },
-                 uncapped: { perYear }, capped: { low, high } },
+  per100: { perYear: { low, base, high } },     // per 100 petrol cars a year
+  cars: null | { petrolSalesPerYear, supplyCapPerYear, perYear: { low, base, high },
+                 uncapped: { perYear: { low, base, high } }, capped: { low, base, high } },
+  endCasesChance,                               // the setting (or option); null = empty
+  likely: null | { endCasesChance, z, chance,   // chance: one spread each side, 0.6827
+                   spread: { low, high }, keepRate: { low, high }, per100: { low, high },
+                   cars: null | { perYear: { low, high }, uncapped: { low, high },
+                                  capped: { low, high } } },
   unit: "cars per 100 petrol cars a year" | "cars a year", status: "per_100" | "cars" }
 ```
 
-Per year only (no `window`, no `monthsCounted`). Defaults give 21.2 to 85.8 per 100 petrol cars
-a year (shown 21 to 86) and, with the starting number 1,263.25 from the settings, 267.3 to
-1,084.4 cars a year (shown 267 to 1,084); with sales of 600 a year, 127 to 515; a cap of 300 holds
-the high end. `startingNumber(data)` -> `{ rows: [{ key, year, sales, used, note }], average,
-years: [first, last] used, value }` (the `japan_petrol_model` series behind the setting). `comparisonSeries(data, { group, market, model, fuel })` filters the series;
+The likely range (the figure shown beside the base case). The rule, in the words the page uses:
+1. a bell curve centred on the base case (Macan, Japan);
+2. the low and high cases mark the edges that hold 9 chances in 10 (`end_cases_chance`);
+3. the likely range is one spread each side of the centre, which holds about 2 chances in 3 (68%).
+In numbers: `z = endCasesZ(endCasesChance)` (the standard normal quantile of `(1 + chance) / 2`;
+1.6449 for 0.9, 1.9600 for 0.95); each side has its own spread, `spreadLow = (base - low) / z`,
+`spreadHigh = (high - base) / z`; `likelyLow = base - spreadLow`, `likelyHigh = base + spreadHigh`
+(a standard deviation each side, but the page never says so). Cars a year = starting number x
+the likely keep rates, each held to the supply cap with its own `capped` flag. No likely range
+(`likely: null`) when `endCasesChance` is empty, the cases are swapped (`range.swapped`) or the
+base case lies outside the range (`range.baseOutside`): the pages then show the end cases, as
+before. Defaults: keep rates 33.0% to 72.3% (spreads 18.4 and 20.9 points), 413.0 to 904.8 cars
+a year (shown "likely 413 to 905"). With 0.95: 36.0% to 69.0%. The halfway points between the
+base and the end cases (36.3% and 68.6%) belong to two spreads, a chance of about 0.9545.
+Helpers: `normalQuantile(p)` (Acklam's approximation, about 1e-9), `endCasesZ(chance)`,
+`LIKELY_RANGE_CHANCE` (0.6827).
+
+Per year only (no `window`, no `monthsCounted`). `low` and `high` of `per100` and `cars` are the
+range (min / max; `swapped` = the low case is above the high case). The base case is never
+reordered: when its keep rate lies outside the range it stays the base and `range.baseOutside` is
+true (the Comparison Overview then says so). The supply cap holds all three, each with its own
+`capped` flag. A missing or doubled low, base or high case is a `DataError` (also checked here,
+for data built by hand). Defaults give 21.2, 51.4 and 85.8 per 100 petrol cars a year (shown 21,
+51 and 86) and, with the starting number 1,250.6 from the settings, 264.7, 643.1 and 1,073.6 cars a
+year (shown 643, range 265 to 1,074); with sales of 600 a year, 309 (127 to 515); a cap of 300
+holds the base and the high end. `startingNumber(data)` -> `{ rows: [{ key, year, sales, used, note, source }], average,
+years: [first, last] used, usedYears, yearsText ("2017 to 2020 and 2024"), missingYears (years
+between the first and last row with no row: [2021, 2022, 2023]), value }` (the `japan_petrol_model`
+series behind the setting). `yearsText(years)` puts years in words (runs of three or more as "a to
+b"; `build_data.py` `years_text` is the same). `japanKeepRateBasis(data)` -> `{ rows, electric,
+petrol, keepRate, model }` (the `japan_macan` rows behind the base case, same rule as the build; drawn
+on the Base case page) or null. `RANGE_ROLES` = low, base, high; `CASE_ROLES` = those plus
+reference, warning, context. `comparisonSeries(data, { group, market, model, fuel })` filters the series;
 `defaultComparisonInputs(data)` gives the inputs from settings.
 
 ### Overview: the market levels (circles)
@@ -451,18 +517,27 @@ full precision (no rounding):
   years; `null` without years).
 - `sam` (We target, method `bottom_up`): `status: "not counted yet"`, `households: { value: null }`,
   `carsPerYear: { value: null }`, `bounds: { low, high }` = where the count must land: between the
-  SOM high end (`null` when SOM is not known) and TAM. A plain count once the target customer
+  SOM likely high end (the figure the Overview shows; the high case when there is no likely
+  range; `null` when SOM is not known) and TAM. A plain count once the target customer
   profiles are set (no conversion rate).
 - `som` (Expected to buy, method `comparison`): `status: "ok"|"needs_years"|"needs_sales"`,
-  `households: { low, high }` = cars a year x years (`null` unless `"ok"`), `carsPerYear: { status:
-  "cars"|"needs_sales", low, high, capped, supplyCap, per100, petrolSalesPerYear }` (the comparison
-  range, held to the supply cap; per 100 petrol cars when the petrol sales are missing).
-- `share`: SOM households / TAM households, `{ low, high }` (`null` when either is missing).
+  `households: { low, base, high }` = cars a year x years (`null` unless `"ok"`; base = the main
+  figure), `carsPerYear: { status: "cars"|"needs_sales", low, base, high, capped: { low, base, high },
+  supplyCap, per100: { low, base, high }, petrolSalesPerYear }` (the comparison result, held to the
+  supply cap; per 100 petrol cars when the petrol sales are missing), `likely: null | { per100:
+  { low, high }, carsPerYear: null | { low, high, capped: { low, high } }, households: null | { low,
+  high } }` (the likely range; households need the years).
+- `share`: SOM households / TAM households, `{ low, base, high, likely: null | { low, high } }`
+  (`null` when either is missing).
 
-Defaults: TAM 250,128.4 households (shown 250,100), 50,026 cars a year; SOM 267.3 to 1,084.4 cars a
-year x 5 = 1,336.6 to 5,422.1 households (shown 1,300 to 5,400); share 0.53% to 2.17% (shown "0.5% to
-2.2% ... about 1 in 190 to 1 in 46": `fmtSmallPct`, `fmtOneIn` in `format.js`); SAM must land
-between about 5,400 and 250,100.
+Defaults: TAM 250,128.4 households (shown 250,100), 50,026 cars a year; SOM 643.1 cars a year,
+likely 413.0 to 904.8 (end cases 264.7 to 1,073.6), x 5 = 3,215.6 households, likely 2,065.2 to
+4,524.0 (end cases 1,323.3 to 5,367.8). Shown: "about 3,200 households (2,100 to 4,500)" and "about
+643 cars a year (413 to 905)"; share 1.29%, likely 0.83% to 1.81% (end cases 0.53% to 2.15%), shown
+"Expected to buy is about 1.3% of the households that could buy (0.8% to 1.8%): about 1 in 78."
+(`somTexts` in `pages_misc.js`; `fmtSmallPct`, `fmtOneIn` in `format.js`). The SOM row and the share
+line show the likely range; without one they show the end cases, as before. SAM must land between
+about 4,500 (the SOM likely high end) and 250,100.
 
 The Overview page (`pages_misc.js`, drawing in `charts_overview.js`: `circleNodes`) is one block,
 "Market size" ("Households · circle areas to scale"): nested circles and a list of the three
@@ -470,12 +545,16 @@ levels. Each row of the list: tag (TAM / SAM / SOM, with a question mark), plain
 link, households (`fmtHH`) and cars a year as the second line; under the block, SOM as a share
 of TAM and one formula line. One SVG lies over the block. The circles' AREAS are to scale: radius
 = R x sqrt(households / TAM households), no log scale and no inset (`circleRadii`). All circles
-touch the same bottom point: TAM (lavender), SAM inside it, SOM inside that, a range drawn as the
-high end (mid blue) with the low end (navy) inside it. SAM without a count is a dashed, empty
-circle halfway between SOM's high end and TAM (not to scale); once the engine returns a value it
+touch the same bottom point: TAM (lavender), SAM inside it, SOM inside that as three nested
+circles: the likely high end (lightest blue), the base case (mid blue) and the likely low end (navy;
+the high and low cases when there is no likely range, `somEnds`). The SOM row
+shows the base case first ("about 3,200 households", "about 643 cars a year") with the likely range
+beside it; the share line likewise. The SOM question mark says the range is the likely range (2
+chances in 3) and that the Comparison page also shows the low and high cases. SAM without a count is a dashed, empty
+circle halfway between SOM's outer circle and TAM (not to scale); once the engine returns a value it
 is a true-scale circle like the others. Layout by the block's width (`circleLayout`): 560 px or
 more = circles left (TAM diameter 40% of the width, 200 to 340 px), list right, a thin leader
-line from each circle's edge (SOM: the high end) to its row's tag; below 560 = circles on top,
+line from each circle's edge (SOM: the outermost circle, the likely high end) to its row's tag; below 560 = circles on top,
 centred (diameter up to 340 px, the width less 24), list below, no leader lines, a small colour
 key on each row. States: no petrol sales (SOM shows the per-100 figures and a waiting message, no
 SOM circle), no years (TAM households and circle stay; TAM cars a year and SOM households ask for
@@ -483,7 +562,8 @@ the years, no SOM circle), supply cap reached ("held to the supply cap"). Circle
 smoothly and fade in when they appear (no motion with reduced motion). Hover sources: the TAM
 circle as the TAM households, the SOM circles as the SOM households.
 The Bottom-up page ("Who we target") draws where the count must land (`landNodes`): one line of
-households from 0 to TAM at true scale with the dashed zone from the SOM high end to TAM.
+households from 0 to TAM at true scale with the dashed zone from the SOM likely high end (the
+figure the Overview shows, "Expected to buy (SOM), likely high end: 4,500") to TAM.
 
 ## Rules chosen where the brief left a choice
 
@@ -525,9 +605,10 @@ apartment charging, houses, then the rate steps of the steps tab (today: already
 car). Switching a step off makes it pass everyone (`after = before`);
 `flat_spaces_pass_share` is part of the parking-fit step.
 
-Comparison: supply cap is in cars a year. The
-Japan-adjusted high case is `germany x japanKeepRate / worldwide`; if it falls below the low
-case the range is reported as min / max with `range.swapped = true`.
+Comparison: supply cap is in cars a year and holds the low, base and high figures and the two
+likely ends alike, each with its own flag. If the
+high case falls below the low case the range is reported as min / max with `range.swapped =
+true`; a base case outside the range keeps its role and value, with `range.baseOutside = true`.
 
 ## Check values (engine, from local data)
 
@@ -542,12 +623,15 @@ case the range is reported as min / max with `range.swapped = true`.
 | 23.5M, all ages | about 280,300 | 280,296.6 -> 280,300 |
 | bands 15-20M / 20M+ / 10-15M | 664,600 / 442,800 / 3,178,300 | same |
 | parking loss, youngest three, any rule, test weight 1,800 kg | about 2,300 | 2,361.6 exact; 59,100 -> 56,800 shown = 2,300; lotFail 428/1,591 = 0.2690 |
-| comparison keep rates | 86% / 21% / 52% | 85.84% / 21.16% / 51.93% |
-| per 100 petrol cars a year | 21 to 86 | 21.2 to 85.8 |
-| starting number (average 2017 to 2020) | 1,263 | 1,263.25 |
-| comparison, cars a year | 267 to 1,084 | 267.3 to 1,084.4 |
+| comparison keep rates, low / base / high | 21% / 51% / 86% | 21.16% / 51.43% (1,118 / 2,174) / 85.84% |
+| reference case (worldwide, never in the range) | 52% | 51.93% |
+| per 100 petrol cars a year | 51 (21 to 86) | 51.4 (21.2 to 85.8) |
+| starting number (average of 2017 to 2020 and 2024) | 1,251 | 1,250.6 |
+| comparison, cars a year | 643 (265 to 1,074) | 643.1 (264.7 to 1,073.6) |
+| likely range (end cases hold 9 chances in 10; one spread each side) | 33% to 72%; 413 to 905 cars a year | 33.03% to 72.35% (z 1.6449; spreads 18.40 and 20.92 points); 413.0 to 904.8 |
+| SOM households, likely range | about 2,100 to 4,500; 0.8% to 1.8% of TAM | 2,065.2 to 4,524.0; 0.83% to 1.81% |
 | top-down result (default filters: all ages, car 1,750 kg) | about 250,100 | 250,128.4 -> 250,100; / 5 years = 50,026 cars a year |
-| SOM households (comparison x 5 years) | about 1,300 to 5,400 | 1,336.6 to 5,422.1 -> 1,300 to 5,400; 0.53% to 2.17% of TAM (1 in 187 to 1 in 46) |
+| SOM households (comparison x 5 years) | about 3,200 (1,300 to 5,400) | 3,215.6 (1,323.3 to 5,367.8) -> 3,200 (1,300 to 5,400); 1.29% (0.53% to 2.15%) of TAM (1 in 78; 1 in 189 to 1 in 47) |
 | top-down result, youngest three, car 1,750 kg | about 31,400 | 31,356.8 -> 31,400 |
 | default parking fit (1,750 kg) | any / every / every_size | 425 of 1,591 (26.7%) / 348 of 1,591 (21.9%) / 400 of 1,586 (25.2%) lots fail |
 
@@ -617,9 +701,44 @@ same rows. The sidebar icon of a step is `ICONS[route]` in `nav.js` (a plain ste
 Limits pages: title "Limits of this method", one message line, a count of the rows by effect,
 then a numbered list (title, text, effect tag, "See it" links). No filters.
 
-Comparison > Overview also has "Where the starting number comes from": the yearly sales in Japan
-of the petrol model it replaces (`start-chart`, 2016 greyed with its reason) and the average used
-(`start-average`).
+Comparison sidebar: Overview, Low case, Base case, High case, Warning case, After launch, Limits.
+The old address `#/comparison/adjust` (the removed "Japan adjustment" page) loads the Base case page
+(`ROUTE_ALIASES` in `registry.js`, read by `applyHash`); links written from it use the new address.
+
+Comparison > Overview: the headline is the base case (`result`: big "643" electric cars a year,
+"likely 413 to 905" beside it, and in the small line "1,251 petrol cars a year × keep rate, that is
+51 per 100; end cases 265 to 1,074"; the keep-rate box "51%" with "likely 33% to 72%" and the small
+line "Base: Macan, Japan. End cases: 21% (Abarth, Europe) to 86% (Macan, Germany)"; texts from
+`cmpHeadline`, case labels from the cases tab). The lead sentence: "Similar models kept 21% to 86%
+of their petrol sales after going electric. The base case, Macan, Japan, kept 51%; the likely range
+is 33% to 72%." The keep-rate range chart (`keep-range`, `rangeNodes`) has a light band between
+the end cases, a darker band for the likely range inside it with the small label "likely range:
+33% to 72%", the low, base and high pins and the warning pin; the base pin is the widest, navy,
+with the strongest label; no reference pin. Each pin's hover source is its own case; the light
+band's the low and high cases; the likely band's and its label's the low, base and high cases.
+One question mark next to the chart title (help key `likely`, hidden when there is no likely
+range) explains the three-step rule in plain words. Without a likely range (base case outside the
+range, cases swapped, or `end_cases_chance` empty) the page shows the end cases beside the figures
+as before, with the "outside the range" notice.
+
+Comparison > Overview also has "Where the starting number comes from" (with a question mark that
+names the years averaged, the years left out and why, and the unknown years): the yearly sales in
+Japan of the petrol model it replaces (`start-chart`, built by `startNodes` in
+`pages_comparison.js`, no DOM) and the average used (`start-average`); the line and the figure
+name the used years from the data ("2017 to 2020 and 2024"). Used years are navy; years not used
+(2016, 2025) are grey with "not used:" and their note under the year. Years with no row (2021 to
+2023) get one empty slot: no bar, no value, a break in the axis and "2021–2023 / not known" under
+it. The dashed average is drawn over each run of used years only (2017 to 2020, and 2024), never
+across the gap. The chart is up to 720 px wide.
+
+Comparison > Base case ("Base case: Macan, Japan", the label from the cases tab) shows the keep
+rate in Japan (`keep-rate`, "1,118 electric (2025) ÷ 2,174 petrol (2024)", with a question mark:
+how it is measured and why it is the middle case, help key `base`), the yearly sales in Japan of
+the same model, petrol and electric (`chart`, `japanNodes`, bracket "51% kept"), and as supporting
+evidence the reference case: "Worldwide, with petrol also still on sale" 51.9% (`world-keep-rate`,
+with a question mark, help key `reference`) and its yearly sales (`world-chart`). The Japan
+figures are claimed by the sales in Japan source, the worldwide ones by the worldwide deliveries
+(which feed nothing else).
 
 Map: `copy_map.py` copies the map data of `charging/site/dist/index.html` (without the charger
 site names) and `buildings.bin` into `dist/map/`; the Charging page fetches them only when it

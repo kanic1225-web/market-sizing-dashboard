@@ -73,12 +73,10 @@ export function funnelInputs(data, upTo, stepsOn = {}) {
   return { sources: uniq(sources), assumptions: uniq(assumptions) };
 }
 
-/** Sources of the comparison result: the low and high cases (and the adjust case when it is used) and the starting number. */
+/** Sources of the comparison result: the low, base and high cases and the starting number (never a reference or warning case). */
 export function comparisonInputs(data) {
   const k = computeComparison(data);
-  const cases = data.comparison.cases;
-  const keys = [cases.find((c) => c.role === "low")?.source, cases.find((c) => c.role === "high")?.source];
-  if (k.high.adjustedForJapan) keys.push(cases.find((c) => c.role === "adjust")?.source);
+  const keys = [k.low.source, k.base.source, k.high.source];
   const st = startingNumber(data);
   if (k.cars && st) keys.push(...st.rows.filter((r) => r.used).map((r) => r.source));
   return uniq(keys.filter(Boolean));

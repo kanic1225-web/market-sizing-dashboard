@@ -72,6 +72,7 @@ STEP_YEN = [0, 1_000_000, 1_500_000, 2_000_000, 3_000_000, 4_000_000, 5_000_000,
             7_000_000, 10_000_000, 15_000_000, 20_000_000]
 RENTER_STEP_YEN = [0, 3_000_000, 5_000_000, 7_000_000, 10_000_000]
 ALPHA_ABOVE_TOP = 2.8354637077730165   # ln(305,000 / 162,000) / ln(25 / 20), tax agency table 16
+END_CASES_CHANCE = 0.9   # chance that the car lands between the low and high case (our assumption)
 
 CHARGER_DISTANCES = [("100 m", 100), ("250 m", 250), ("500 m", 500), ("750 m", 750),
                      ("1 km", 1000), ("1.5 km", 1500), ("2 km", 2000), ("3 km", 3000)]
@@ -182,6 +183,16 @@ SOURCES = [
      "licence": "Annual reports, quoted with source",
      "url": "https://newsroom.porsche.com/dam/jcr:1bd57eb7-5be6-42c1-b7e8-39be8efb6a8c/"
             "Annual%20and%20Sustainability%20Report%202020%20Porsche%20AG.pdf"},
+    # Supplied by the car maker for this page (the owner decided it may be shown). No link and
+    # no published terms: the url is empty and the Sources page shows no link.
+    {"key": "japan_sales_2024_2025",
+     "name": "Sales in Japan by model, 2024 and 2025 (Porsche)",
+     "used_for": "Yearly sales in Japan of the petrol model the car replaces and of the Macan, "
+     "petrol and electric. Used for the starting number and the base case (the keep rate in "
+     "Japan).",
+     "credit_line": "Porsche",
+     "licence": "No published terms of use",
+     "url": None},
     {"key": "deliveries", "name": "Worldwide deliveries by model, press releases 2023 to 2025",
      "used_for": "Worldwide deliveries by model, 2021 to 2025",
      "credit_line": "Porsche AG, press releases on worldwide deliveries (2023, 2024, 2025)",
@@ -277,6 +288,11 @@ SOURCE_TERMS = {
         "terms_checked": "2026-11-28"},
     "deliveries": dict(_NEWSROOM),
     "japan_deliveries": dict(_NEWSROOM),
+    "japan_sales_2024_2025": {
+        "terms_name": "No published terms of use", "terms_url": None,
+        "commercial_use": "Not addressed",
+        "condition": "We show the figures with the credit Porsche.",
+        "terms_checked": "2026-12-03"},
     "press_abarth": dict(_PRESS),
     "press_dodge_sales": dict(_PRESS),
     "press_dodge_2026": dict(_PRESS),
@@ -294,15 +310,16 @@ _INCOME = ["housing_survey", "tax_agency_salary"]
 _PARK = ["condo_survey", "parking_listings", "plateau"]
 _CHARGE = ["condo_survey", "plateau", "tokyo_chargers"]
 _RANGE = ["kba_fz10", "press_abarth"]
-_START = ["japan_deliveries"]          # the comparison method's starting number
+_START = ["japan_deliveries", "japan_sales_2024_2025"]   # the comparison method's starting number
+_BASE = ["japan_sales_2024_2025"]   # the base case: the keep rate in Japan
 # Sources of each rate step's rate (the steps tab). Its page, its row in the step table and
 # its filter are claimed by these; its reference figures by the sources of its figures.
 STEP_SOURCES = {"has_car": ["family_income_survey_2014", "consumer_confidence_2026",
                             "jama_market_trends_2025"]}
 USED_IN = [
-    ("overview#range-chart", ["housing_survey"] + _RANGE + _START),
+    ("overview#range-chart", ["housing_survey"] + _RANGE + _START + _BASE),
     ("overview#td-result", ["housing_survey"]),
-    ("overview#cmp-result", _RANGE + _START),
+    ("overview#cmp-result", _RANGE + _START + _BASE),
     ("top-down/overview#result", ["housing_survey"]),
     ("top-down/overview#waterfall", ["housing_survey"]),
     ("top-down/overview#all-households", ["housing_survey"]),
@@ -335,16 +352,19 @@ USED_IN = [
     ("top-down/charging#reach-chart", ["plateau", "tokyo_chargers"]),
     ("top-down/charging#filter-distance", ["plateau", "tokyo_chargers"]),
     ("top-down/charging#filter-dealers", ["tokyo_chargers"]),
-    ("comparison/overview#result", _RANGE + _START),
+    ("comparison/overview#result", _RANGE + _START + _BASE),
     ("comparison/overview#start-chart", _START),
     ("comparison/overview#start-average", _START),
-    ("comparison/overview#keep-range", _RANGE + ["press_dodge_sales"]),
-    ("comparison/high#keep-rate", ["kba_fz10"]),
-    ("comparison/high#chart", ["kba_fz10"]),
+    ("comparison/overview#keep-range", _RANGE + _BASE + ["press_dodge_sales"]),
     ("comparison/low#keep-rate", ["press_abarth"]),
     ("comparison/low#chart", ["press_abarth"]),
-    ("comparison/adjust#keep-rate", ["deliveries"]),
-    ("comparison/adjust#chart", ["deliveries"]),
+    ("comparison/base#keep-rate", _BASE),
+    ("comparison/base#chart", _BASE),
+    # supporting evidence on the base case page (the reference case, never in the range)
+    ("comparison/base#world-keep-rate", ["deliveries"]),
+    ("comparison/base#world-chart", ["deliveries"]),
+    ("comparison/high#keep-rate", ["kba_fz10"]),
+    ("comparison/high#chart", ["kba_fz10"]),
     ("comparison/warning#keep-rate", ["press_dodge_sales"]),
     ("comparison/warning#chart", ["press_dodge_sales"]),
     ("comparison/warning#after-return", ["press_dodge_2026"]),
@@ -495,18 +515,21 @@ LIMITS = [
      "2014 and gave 87.6%. In Tokyo's 23 wards only 41.6% of all households have a car (2025), "
      "so the share for high-income households there is probably lower.",
      "either", "top-down/has-car#figures"),
-    ("comparison", "Only two cases set the range",
-     "The low and high ends each rest on one case, and the two are very different cars: a "
-     "small sports brand and a large SUV. That is why the range is wide.",
+    ("comparison", "Each end of the range rests on one case",
+     "Three cases set the result: low, base and high. Each is a single case, and they are very "
+     "different cars: a small sports brand and a large SUV. That is why the range from the low "
+     "to the high case is wide.",
      "either", "comparison/overview#keep-range"),
-    ("comparison", "The cases are from other countries",
+    ("comparison", "The low and high cases are from Europe",
      "Electric cars sell far better in Germany and Europe than in Japan, helped by tax rules "
-     "there. The high case is likely too high for Japan.",
-     "too_high", "comparison/high#keep-rate"),
-    ("comparison", "The starting number is old",
-     "The yearly sales in Japan of the petrol model it replaces come from the car maker's "
-     "annual reports for 2017 to 2020. No newer figure is public, and sales may have changed "
-     "since.",
+     "there. The base case is from Japan, but it is measured in one year only, while the petrol "
+     "version was still on sale.",
+     "either", "comparison/high#keep-rate; comparison/low#keep-rate; comparison/base#keep-rate"),
+    ("comparison", "The starting number mixes two kinds of figure",
+     "It is the average of 2017 to 2020 and 2024. The first four are deliveries from the car "
+     "maker's annual reports, 2024 is sales from the car maker, and the two are counted a little "
+     "differently. 2021 to 2023 are not known. 2025 is left out because it was probably raised "
+     "by buyers before petrol production ended.",
      "either", "comparison/overview#start-chart"),
     ("comparison", "Two cases use press figures",
      "The low case and the warning case come from press reports, not official tables. The low "
@@ -527,10 +550,17 @@ LIMITS = [
     ("comparison", "Registrations include dealers' own cars",
      "The German figures count every new registration, including cars registered by dealers.",
      "too_high", "comparison/high#chart"),
-    ("comparison", "Japan buys more sports cars than most countries",
-     "In those years this model was about one car in five the maker sold in Japan, twice its "
-     "share worldwide. Keep rates measured in other countries may fit Japan's buyers less well.",
-     "either", "comparison/overview#start-chart"),
+    ("comparison", "The base case is an SUV, not a sports car",
+     "It is the only case measured in Japan, but it is a larger car. Sports car buyers may care "
+     "more about the engine and switch less. And Japan buys more sports cars than most "
+     "countries: in 2017 to 2020 the petrol model it replaces was about one car in five the "
+     "maker sold in Japan, twice its share worldwide.",
+     "too_high", "comparison/base#keep-rate; comparison/overview#start-chart"),
+    ("comparison", "The likely range rests on three assumptions",
+     "We assume a bell curve, centred on the base case, with the low and high cases at the "
+     "edges that hold 9 chances in 10. None of the three is measured. Even if they hold, there "
+     "is about a 1 in 3 chance that the real number falls outside the likely range.",
+     "either", "comparison/overview#keep-range; comparison/overview#result; overview#cmp-result"),
 ]
 LIMIT_EFFECTS = ["too_high", "too_low", "either"]
 
@@ -834,31 +864,68 @@ PRESS_SERIES = [
      2025, "Jan-Jun", 6, 154, "press_abarth", "petrol 595/695 154"),
 ]
 
-# Yearly deliveries in Japan of the petrol model the car replaces (car maker's annual reports,
-# comparison/SOURCES.md, last section). Each figure is checked to appear in that table. 2016
-# includes the older type, so it is shown but not used (its note is the short reason shown on
-# the chart). The setting petrol_sales_per_year_japan is the average of the rows that are used.
+# Yearly sales in Japan of the petrol model the car replaces. 2016 to 2020: deliveries from the
+# car maker's annual reports (comparison/SOURCES.md, last section; each figure is checked to
+# appear in that table). 2024 and 2025: sales supplied by the car maker (no file to check).
+# 2021 to 2023 are not known: they have no row (a gap, never zero). A row that is not used is
+# shown on the chart with its note (the short reason); `why` is the longer reason written into
+# the setting's note. The setting petrol_sales_per_year_japan is the average of the used rows.
 JAPAN_PETROL = [
-    # year, deliveries, used, note, text in SOURCES.md
-    (2016, 1533, False, "Older type", "| 2016 | 6,745 | 1,533 "),
-    (2017, 1374, True, None, "| 2017 | 6,808 | 1,374 |"),
-    (2018, 1266, True, None, "| 1,266 |"),
-    (2019, 997, True, None, "| 2019 | 7,085 | 997 |"),
-    (2020, 1416, True, None, "| 2020 | 7,141 | 1,416 |"),
+    # year, sales, used, note, why (not used), source, text in SOURCES.md (None = not in it)
+    (2016, 1533, False, "Older type", "it includes the older type", "japan_deliveries",
+     "| 2016 | 6,745 | 1,533 "),
+    (2017, 1374, True, None, None, "japan_deliveries", "| 2017 | 6,808 | 1,374 |"),
+    (2018, 1266, True, None, None, "japan_deliveries", "| 1,266 |"),
+    (2019, 997, True, None, None, "japan_deliveries", "| 2019 | 7,085 | 997 |"),
+    (2020, 1416, True, None, None, "japan_deliveries", "| 2020 | 7,141 | 1,416 |"),
+    (2024, 1200, True, None, None, "japan_sales_2024_2025", None),
+    (2025, 1571, False, "Last year of production",
+     "it is the last year of petrol production and is probably raised by buyers who bought "
+     "before the end", "japan_sales_2024_2025", None),
 ]
 JAPAN_PETROL_MODEL = "The petrol model it replaces"
+
+# Yearly sales of the Macan in Japan, petrol and electric (supplied by the car maker). The base
+# case (comparison_cases, role base) is worked out from these rows: electric sales in the newest
+# year ÷ petrol sales in the last year with no electric sales (the petrol-only year, as in the
+# other cases).
+JAPAN_MACAN = [
+    # year, fuel, sales
+    (2024, "petrol", 2174), (2025, "petrol", 1518),
+    (2024, "electric", 0), (2025, "electric", 1118),
+]
 
 
 def japan_petrol_rows(text: str) -> list[dict]:
     out = []
-    for year, n, used, note, needle in JAPAN_PETROL:
-        if needle not in text:
+    for year, n, used, note, _why, src, needle in JAPAN_PETROL:
+        if needle is not None and needle not in text:
             raise BuildError(f"comparison/SOURCES.md does not contain {needle!r} ({year} Japan)")
         out.append({"key": f"jp_petrol_model_{year}", "group": "japan_petrol_model",
                     "market": "Japan", "model": JAPAN_PETROL_MODEL, "fuel": "petrol",
                     "year": year, "period": "Jan-Dec", "months": 12, "sales": n,
-                    "source": "japan_deliveries", "used": used, "note": note})
+                    "source": src, "used": used, "note": note})
     return out
+
+
+def japan_macan_rows() -> list[dict]:
+    return [{"key": f"jp_macan_{fuel}_{year}", "group": "japan_macan", "market": "Japan",
+             "model": "Macan", "fuel": fuel, "year": year, "period": "Jan-Dec", "months": 12,
+             "sales": n, "source": "japan_sales_2024_2025"} for year, fuel, n in JAPAN_MACAN]
+
+
+def years_text(years: list[int]) -> str:
+    """[2017, 2018, 2019, 2020, 2024] -> "2017 to 2020 and 2024" (runs of years joined)."""
+    runs: list[list[int]] = []
+    for y in sorted(years):
+        if runs and y == runs[-1][1] + 1:
+            runs[-1][1] = y
+        else:
+            runs.append([y, y])
+    # a run of three or more years is "a to b"; shorter runs are listed one by one
+    parts = [p for a, b in runs
+             for p in ([f"{a} to {b}"] if b - a >= 2 else [str(a)] if a == b else [str(a), str(b)])]
+    return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
 
 
 def petrol_sales_per_year(series: list[dict]) -> tuple[float, list[int]]:
@@ -869,24 +936,50 @@ def petrol_sales_per_year(series: list[dict]) -> tuple[float, list[int]]:
     return sum(r["sales"] for r in rows) / len(rows), sorted(r["year"] for r in rows)
 
 
+def japan_keep_rate(series: list[dict]) -> tuple[float, dict, dict]:
+    """Keep rate of the Macan in Japan from the japan_macan rows: electric sales in the newest
+    year with electric sales ÷ petrol sales in the last year with none. -> (rate, electric row,
+    petrol row)."""
+    rows = [r for r in series if r["group"] == "japan_macan"]
+    el = {r["year"]: r for r in rows if r["fuel"] == "electric"}
+    pt = {r["year"]: r for r in rows if r["fuel"] == "petrol"}
+    with_el = [y for y, r in el.items() if r["sales"] > 0]
+    if not with_el:
+        raise BuildError("japan_macan: no year with electric sales")
+    e_year = max(with_el)
+    before = [y for y in pt if y < e_year and el.get(y, {"sales": 0})["sales"] == 0
+              and pt[y]["sales"] > 0]
+    if not before:
+        raise BuildError("japan_macan: no petrol-only year before the electric year")
+    p_year = max(before)
+    return el[e_year]["sales"] / pt[p_year]["sales"], el[e_year], pt[p_year]
+
+
+# role: low, base and high set the result (exactly one of each; base is the headline number);
+# reference is supporting evidence only and warning a warning: both are shown, never in the range.
+# The base case has no typed series keys: "japan_macan" = its figures and periods come from the
+# japan_macan rows (japan_keep_rate), and its note is written from them.
 COMPARISON_CASES = [
-    {"key": "macan_germany", "label": "Macan, Germany", "market": "Germany", "role": "high",
-     "electric": "de_macan_electric_2025", "electric_period": "2025",
-     "petrol": "de_macan_all_2023", "petrol_period": "2023",
-     "note": "The petrol version left the EU in spring 2024, so 2025 had the electric version "
-             "only. Home market of the maker, high electric share and company-car tax breaks: "
-             "the high end, not a forecast.", "source": "kba_fz10"},
     {"key": "abarth_europe", "label": "Abarth, Europe", "market": "Europe", "role": "low",
      "electric": "eu_abarth_all_2025_h1", "electric_period": "Jan-Jun 2025",
      "petrol": "eu_abarth_all_2024_h1", "petrol_period": "Jan-Jun 2024",
      "note": "Whole brand, half year; the petrol 595 and 695 were dropped at the end of 2024. "
              "Electric models only would be 876 (18%). Press figures, not checked at the "
              "source table.", "source": "press_abarth"},
+    {"key": "macan_japan", "label": "Macan, Japan", "market": "Japan", "role": "base",
+     "from": "japan_macan", "source": "japan_sales_2024_2025"},
+    {"key": "macan_germany", "label": "Macan, Germany", "market": "Germany", "role": "high",
+     "electric": "de_macan_electric_2025", "electric_period": "2025",
+     "petrol": "de_macan_all_2023", "petrol_period": "2023",
+     "note": "The petrol version left the EU in spring 2024, so 2025 had the electric version "
+             "only. Home market of the maker, high electric share and company-car tax breaks: "
+             "the high end, not a forecast.", "source": "kba_fz10"},
     {"key": "macan_worldwide", "label": "Macan, worldwide", "market": "Worldwide",
-     "role": "adjust", "electric": "world_macan_electric_2025", "electric_period": "2025",
+     "role": "reference", "electric": "world_macan_electric_2025", "electric_period": "2025",
      "petrol": "world_macan_petrol_2023", "petrol_period": "2023",
-     "note": "The petrol version was still on sale in most markets in 2024 and 2025, so this "
-             "is not a clean switch. Used only to adjust the high case for Japan.",
+     "note": "Supporting evidence only, never in the range. The petrol version was still on sale "
+             "in most markets in 2024 and 2025, as in Japan, and the rate is close to the rate "
+             "in Japan.",
      "source": "deliveries"},
     {"key": "dodge_charger_us", "label": "Dodge Charger, United States", "market": "United States",
      "role": "warning", "electric": "us_dodge_charger_electric_2025", "electric_period": "2025",
@@ -971,6 +1064,8 @@ def comparison_series(root: Path) -> list[dict]:
                     "source": src})
     # Japan, the petrol model it replaces
     out += japan_petrol_rows(text)
+    # Japan, the Macan (petrol and electric)
+    out += japan_macan_rows()
     keys = [r["key"] for r in out]
     dup = [k for k, c in Counter(keys).items() if c > 1]
     if dup:
@@ -978,10 +1073,31 @@ def comparison_series(root: Path) -> list[dict]:
     return out
 
 
+def base_case_note(series: list[dict]) -> str:
+    """The base case's note, written from the japan_macan rows."""
+    _rate, e_row, p_row = japan_keep_rate(series)
+    still = [r for r in series if r["group"] == "japan_macan" and r["fuel"] == "petrol"
+             and r["year"] == e_row["year"] and r["sales"] > 0]
+    return (f"The only case measured in Japan: electric sales in {e_row['year']} ÷ petrol sales "
+            f"in {p_row['year']}, the last year with no electric sales."
+            + (f" The petrol version was still on sale in {e_row['year']} "
+               f"({still[0]['sales']:,} sold)." if still else "")
+            + " The middle of the estimate: the car will have no petrol version, which pushes the "
+              "rate up, and sports car buyers care more about the engine, which pushes it down.")
+
+
 def comparison_cases(series: list[dict]) -> list[dict]:
     by = {r["key"]: r["sales"] for r in series}
     out = []
     for c in COMPARISON_CASES:
+        if c.get("from") == "japan_macan":
+            rate, e_row, p_row = japan_keep_rate(series)
+            out.append({"key": c["key"], "label": c["label"], "market": c["market"],
+                        "role": c["role"], "electric_sales": e_row["sales"],
+                        "electric_period": str(e_row["year"]), "petrol_sales": p_row["sales"],
+                        "petrol_period": str(p_row["year"]), "keep_rate": rate,
+                        "note": base_case_note(series), "source": c["source"]})
+            continue
         e = by.get(c["electric"])
         if e is None:
             raise BuildError(f"comparison case {c['key']}: series {c['electric']} missing")
@@ -1051,16 +1167,34 @@ def settings_rows(totals: dict, condo: dict, series: list[dict]) -> list[dict]:
     add("default_car_length_mm", 4400, "Example value only, not a real car: length (mm).")
     add("default_car_height_mm", 1300, "Example value only, not a real car: height (mm).")
     avg, years = petrol_sales_per_year(series)
-    used = [r for r in series if r["group"] == "japan_petrol_model" and r.get("used") is True]
+    jp = sorted((r for r in series if r["group"] == "japan_petrol_model"), key=lambda r: r["year"])
+    used = [r for r in jp if r.get("used") is True]
+    why = {y: w for y, _n, u, _note, w, _s, _t in JAPAN_PETROL if not u}
+    left = [r for r in jp if r.get("used") is not True]
+    have = {r["year"] for r in jp}
+    gap = [y for y in range(jp[0]["year"], jp[-1]["year"] + 1) if y not in have]
+    by_src: dict[str, list[int]] = {}
+    for r in used:
+        by_src.setdefault(r["source"], []).append(r["year"])
+    kind = {"japan_deliveries": "deliveries from the car maker's annual reports",
+            "japan_sales_2024_2025": "sales from the car maker"}
     add("petrol_sales_per_year_japan", avg, "Comparison: yearly sales in Japan of the petrol "
-        f"model the car replaces = average of the deliveries in {years[0]} to {years[-1]} ("
-        + ", ".join(f"{r['sales']:,}" for r in used) + "; car maker's annual reports, "
-        "comparison_series group japan_petrol_model). 2016 is left out: it includes the older "
-        "type. Empty = not known; then results are shown per 100 petrol cars only.")
-    add("japan_keep_rate", None, "Comparison: keep rate of the Macan in Japan (electric / petrol). "
-        "Empty = not known yet; then the high case is not adjusted for Japan.")
+        f"model the car replaces = average of {len(used)} years, {years_text(years)} ("
+        + ", ".join(f"{r['year']}: {r['sales']:,}" for r in used) + "; "
+        + "; ".join(f"{years_text(ys)}: {kind.get(s, s)}" for s, ys in by_src.items())
+        + "; comparison_series group japan_petrol_model). "
+        + " ".join(f"{r['year']} ({r['sales']:,}) is left out: {why.get(r['year']) or 'not used'}."
+                   for r in left)
+        + (f" {years_text(gap)} are not known (no figure, not zero)." if gap else "")
+        + " Empty = not known; then results are shown per 100 petrol cars only.")
     add("supply_cap_per_year", None, "Comparison: most cars that can be supplied to Japan a year. "
         "Empty = no cap.")
+    add("end_cases_chance", END_CASES_CHANCE, "Comparison: the chance that the car lands between "
+        "the low and the high case (0.9 = 9 chances in 10). Our assumption. It sets the width of "
+        "the likely range: a bell curve centred on the base case, with the low and high cases at "
+        "the edges that hold this chance; the likely range is one spread each side of the centre "
+        "(about 2 chances in 3). A number between 0 and 1; empty = no likely range (the pages show "
+        "the low and high cases).")
     add("years_buyer_keeps_car", 5, "Overview: years a buyer keeps a car. It turns cars a year "
         "into households that own one (cars a year x years) and households into cars a year "
         "(households / years). Our assumption.")

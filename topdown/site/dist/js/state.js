@@ -7,7 +7,7 @@
 // sales, Japan keep rate, supply cap) are not viewer inputs: they come from the data.
 
 import { defaultFilters, defaultYearsBuyerKeepsCar, funnelSteps, rateStepKeys, PARKING_RULES } from "./engine.js";
-import { PAGES, DEFAULT_ROUTE } from "./registry.js";
+import { PAGES, DEFAULT_ROUTE, ROUTE_ALIASES } from "./registry.js";
 
 /** Step keys used in older links -> current keys. */
 const OLD_STEP_KEYS = { afford: "income" };
@@ -111,7 +111,8 @@ export function applyHash(hash, data, base) {
   const route = decodeURIComponent(qi < 0 ? h : h.slice(0, qi)).replace(/\/+$/, "");
   const p = new URLSearchParams(qi < 0 ? "" : h.slice(qi + 1));
   const d = defaultState(data);
-  s.route = PAGES.some((x) => x.route === route) ? route : DEFAULT_ROUTE;
+  const r = ROUTE_ALIASES[route] ?? route;
+  s.route = PAGES.some((x) => x.route === r) ? r : DEFAULT_ROUTE;
   s.hl = p.get("hl") || null;
 
   // start from the defaults for every shared field, then apply what the address gives

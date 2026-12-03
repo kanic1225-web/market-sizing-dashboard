@@ -39,9 +39,26 @@ export const REQUIRED_SETTINGS = [
   "default_income_yen", "default_age_groups", "default_charger_distance_m",
   "default_count_dealers", "default_parking_rule", "default_lot_areas", "default_lot_buildings",
   "default_car_weight_kg", "default_car_width_mm", "default_car_length_mm",
-  "default_car_height_mm", "petrol_sales_per_year_japan", "japan_keep_rate",
-  "supply_cap_per_year",
+  "default_car_height_mm", "petrol_sales_per_year_japan", "supply_cap_per_year",
+  "end_cases_chance",
 ];
+
+/**
+ * Roles of the comparison cases. low, base and high set the result (exactly one of each; base
+ * is the headline number, low and high the range). reference (supporting evidence), warning and
+ * context are shown but never enter the range.
+ */
+export const RANGE_ROLES = ["low", "base", "high"];
+export const CASE_ROLES = [...RANGE_ROLES, "reference", "warning", "context"];
+
+/** The one case of a role; DataError when it is missing or appears twice. */
+function oneCase(cases, role) {
+  const found = cases.filter((c) => c.role === role);
+  if (found.length !== 1) {
+    throw new DataError(`comparison_cases: need exactly one ${role} case, found ${found.length}`);
+  }
+  return found[0];
+}
 
 export const AGE_GROUPS = ["under 25", "25 to 34", "35 to 44", "45 to 54", "55 to 64",
   "65 or more"];
@@ -174,6 +191,8 @@ export function dataFromTabs(input) {
     "default_car_height_mm"]) {
     needNum(settings[k], `setting ${k}`);
   }
+  // the chance that the car lands between the low and the high case: empty, or a number in (0, 1)
+  if (!blank(settings.end_cases_chance)) checkChance(settings.end_cases_chance, "setting end_cases_chance");
 
   // income
   const countMap = {}; // age -> tenure -> step -> n
@@ -266,7 +285,7 @@ export function dataFromTabs(input) {
   }
 
   // comparison
-  for (const k of ["petrol_sales_per_year_japan", "japan_keep_rate", "supply_cap_per_year"]) {
+  for (const k of ["petrol_sales_per_year_japan", "supply_cap_per_year"]) {
     optNum(settings[k], `setting ${k}`);
   }
   const comparisonCases = tabs.comparison_cases.map((r) => {
@@ -276,7 +295,7 @@ export function dataFromTabs(input) {
     const keepRate = e !== null && p !== null && p > 0 ? e / p : stored;
     if (keepRate === null) throw new DataError(`comparison_cases.${r.key}: no keep rate`);
     const role = String(r.role);
-    if (!["high", "low", "adjust", "warning", "context"].includes(role)) {
+    if (!CASE_ROLES.includes(role)) {
       throw new DataError(`comparison_cases.${r.key}: unknown role ${role}`);
     }
     return { key: String(r.key), label: String(r.label ?? r.key), market: r.market ?? "",
@@ -284,11 +303,7 @@ export function dataFromTabs(input) {
       petrolSales: p, petrolPeriod: r.petrol_period === null ? "" : String(r.petrol_period),
       keepRate, note: r.note ?? "", source: r.source ?? "" };
   });
-  for (const role of ["high", "low"]) {
-    if (comparisonCases.filter((c) => c.role === role).length !== 1) {
-      throw new DataError(`comparison_cases: need exactly one ${role} case`);
-    }
-  }
+  for (const role of RANGE_ROLES) oneCase(comparisonCases, role);
   const comparisonSeries = tabs.comparison_series.map((r) => ({
     key: String(r.key), group: String(r.group), market: String(r.market), model: String(r.model),
     fuel: String(r.fuel), year: needNum(r.year, "comparison_series.year"),
@@ -840,7 +855,9 @@ export function comparisonSeries(data, filter = {}) {
  * Where the comparison method's starting number comes from: the yearly sales in Japan of the
  * petrol model it replaces (comparison_series group japan_petrol_model).
  * Returns { rows: [{ key, year, sales, used, note, source }], average (of the used rows), years: [first,
- * last] of the used rows, value (the setting petrol_sales_per_year_japan) } or null.
+ * last] of the used rows, usedYears (every used year), yearsText (the used years in words, "2017 to
+ * 2020 and 2024"), missingYears (years between the first and last row with no row: not known, a gap,
+ * never zero), value (the setting petrol_sales_per_year_japan) } or null.
  */
 export function startingNumber(data) {
   const rows = comparisonSeries(data, { group: "japan_petrol_model" }).slice().sort((a, b) => a.year - b.year)
@@ -849,17 +866,58 @@ export function startingNumber(data) {
   const used = rows.filter((r) => r.used);
   const average = used.length ? used.reduce((a, r) => a + r.sales, 0) / used.length : null;
   const v = data.settings.petrol_sales_per_year_japan;
+  const have = new Set(rows.map((r) => r.year));
+  const missingYears = [];
+  for (let y = rows[0].year + 1; y < rows[rows.length - 1].year; y++) if (!have.has(y)) missingYears.push(y);
+  const usedYears = used.map((r) => r.year);
   return { rows, average, years: used.length ? [used[0].year, used[used.length - 1].year] : null,
-    value: isNum(v) ? v : null };
+    usedYears, yearsText: yearsText(usedYears), missingYears, value: isNum(v) ? v : null };
+}
+
+/** Years in words: [2017, 2018, 2019, 2020, 2024] -> "2017 to 2020 and 2024" (build_data.py: years_text). */
+export function yearsText(years) {
+  const runs = [];
+  for (const y of [...years].sort((a, b) => a - b)) {
+    if (runs.length && y === runs[runs.length - 1][1] + 1) runs[runs.length - 1][1] = y;
+    else runs.push([y, y]);
+  }
+  // a run of three or more years is "a to b"; shorter runs are listed one by one
+  const parts = runs.flatMap(([a, b]) => (b - a >= 2 ? [`${a} to ${b}`] : a === b ? [String(a)] : [String(a), String(b)]));
+  if (parts.length <= 1) return parts[0] ?? "";
+  return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+}
+
+/**
+ * The yearly sales behind the base case (comparison_series group japan_macan): electric sales in
+ * the newest year with electric sales ÷ petrol sales in the last year before it with none (the
+ * petrol-only year). The same rule as build_data.py (japan_keep_rate), which writes the base
+ * case's row of comparison_cases from these rows.
+ * Returns { rows (sorted by year, petrol first), electric: row, petrol: row, keepRate, model } or
+ * null when the rows do not give it.
+ */
+export function japanKeepRateBasis(data) {
+  const rows = comparisonSeries(data, { group: "japan_macan" }).slice()
+    .sort((a, b) => a.year - b.year || (a.fuel === "petrol" ? -1 : 1));
+  if (!rows.length) return null;
+  const el = new Map(rows.filter((r) => r.fuel === "electric").map((r) => [r.year, r]));
+  const pt = new Map(rows.filter((r) => r.fuel === "petrol").map((r) => [r.year, r]));
+  const withEl = [...el.values()].filter((r) => r.sales > 0).map((r) => r.year);
+  if (!withEl.length) return null;
+  const eYear = Math.max(...withEl);
+  const before = [...pt.values()].filter((r) => r.year < eYear && r.sales > 0 && !((el.get(r.year)?.sales ?? 0) > 0)).map((r) => r.year);
+  if (!before.length) return null;
+  const pYear = Math.max(...before);
+  const electric = el.get(eYear), petrol = pt.get(pYear);
+  return { rows, electric, petrol, keepRate: electric.sales / petrol.sales, model: electric.model };
 }
 
 /** The comparison inputs, read from the settings tab (empty cells = null). */
 export function defaultComparisonInputs(data) {
   const s = data.settings;
   return {
-    japanKeepRate: s.japan_keep_rate ?? null,
     petrolSalesPerYear: s.petrol_sales_per_year_japan ?? null,
     supplyCapPerYear: s.supply_cap_per_year ?? null,
+    endCasesChance: s.end_cases_chance ?? null,
   };
 }
 
@@ -867,52 +925,125 @@ function blank(v) {
   return v === undefined || v === null || v === "" || (typeof v === "number" && !Number.isFinite(v));
 }
 
+// ------------------------------------------------------------------ the likely range (bell curve)
+
+/**
+ * The standard normal quantile: the z with P(Z <= z) = p, for 0 < p < 1 (Acklam's rational
+ * approximation, relative error about 1e-9). normalQuantile(0.975) = 1.95996...
+ */
+export function normalQuantile(p) {
+  if (!(typeof p === "number" && p > 0 && p < 1)) throw new DataError(`normalQuantile: p must be between 0 and 1, got ${JSON.stringify(p)}`);
+  const a = [-3.969683028665376e+01, 2.209460984245205e+02, -2.759285104469687e+02, 1.383577518672690e+02, -3.066479806614716e+01, 2.506628277459239e+00];
+  const b = [-5.447609879822406e+01, 1.615858368580409e+02, -1.556989798598866e+02, 6.680131188771972e+01, -1.328068155288572e+01];
+  const c = [-7.784894002430293e-03, -3.223964580411365e-01, -2.400758277161838e+00, -2.549732539343734e+00, 4.374664141464968e+00, 2.938163982698783e+00];
+  const d = [7.784695709041462e-03, 3.224671290700398e-01, 2.445134137142996e+00, 3.754408661907416e+00];
+  const lo = 0.02425, hi = 1 - lo;
+  if (p < lo) {
+    const q = Math.sqrt(-2 * Math.log(p));
+    return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1);
+  }
+  if (p > hi) {
+    const q = Math.sqrt(-2 * Math.log(1 - p));
+    return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1);
+  }
+  const q = p - 0.5, r = q * q;
+  return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
+}
+
+/**
+ * How many spreads from the centre hold the given chance between them (two-sided):
+ * endCasesZ(0.9) = 1.6449, endCasesZ(0.95) = 1.9600. DataError outside (0, 1).
+ */
+export function endCasesZ(chance) {
+  checkChance(chance, "end cases chance");
+  return normalQuantile((1 + chance) / 2);
+}
+
+/** The chance that one spread each side of the centre holds (the likely range): about 2 in 3. */
+export const LIKELY_RANGE_CHANCE = 0.6826894921370859;
+
+function checkChance(v, what) {
+  if (!(typeof v === "number" && Number.isFinite(v) && v > 0 && v < 1)) {
+    throw new DataError(`${what}: expected a number between 0 and 1 (not 0 or 1), got ${JSON.stringify(v)}`);
+  }
+  return v;
+}
+
 /**
  * Comparison method, per year. inputs (all optional; defaults from the settings tab, which is
- * where the values live): japanKeepRate, petrolSalesPerYear, supplyCapPerYear (null = empty)
- * Keep rate = electric sales / petrol sales before the switch. The high and low cases set
- * the range; the "adjust" case (worldwide) only adjusts the high case when japanKeepRate is
- * given: high for Japan = high x (japanKeepRate / adjust case keep rate). "warning" cases are
- * reported but never enter the range.
- * Returns { cases, low, high, japanFactor, range, warning, afterLaunch,
- *           per100: { perYear: {low, high} },
- *           cars: null | { petrolSalesPerYear, supplyCapPerYear, perYear: {low, high},
- *                          uncapped: { perYear }, capped: {low, high} },
+ * where the values live): petrolSalesPerYear, supplyCapPerYear, endCasesChance (null = empty;
+ * endCasesChance outside (0, 1) is a DataError).
+ * Keep rate = electric sales / petrol sales before the switch. Three measured cases set the
+ * result: low, base (the headline number) and high; nothing is derived or scaled. "reference"
+ * cases (supporting evidence) and "warning" cases are reported but never enter the range.
+ * range.low / range.high = the lower and higher of the low and high cases (swapped = the low
+ * case is above the high case); the base case is kept as given, never reordered:
+ * range.baseOutside = its keep rate lies outside low..high.
+ * Returns { cases, low, base, high, reference, range, warning, afterLaunch,
+ *           per100: { perYear: {low, base, high} },
+ *           cars: null | { petrolSalesPerYear, supplyCapPerYear, perYear: {low, base, high},
+ *                          uncapped: { perYear: {low, base, high} }, capped: {low, base, high} },
+ *           endCasesChance,
+ *           likely: null | { endCasesChance, z, chance (one spread each side, about 0.683),
+ *                            spread: {low, high}, keepRate: {low, high}, per100: {low, high},
+ *                            cars: null | { perYear: {low, high}, uncapped: {low, high},
+ *                                           capped: {low, high} } },
  *           unit, status }.
+ * likely is null when endCasesChance is empty, the cases are swapped or the base case lies
+ * outside the range.
  */
 export function computeComparison(data, inputs = {}) {
   const d = defaultComparisonInputs(data);
   const inp = { ...d };
-  for (const [k, v] of Object.entries(inputs)) if (v !== undefined) inp[k] = v;
-  const cases = data.comparison.cases.map((c) => ({ ...c, setsRange: c.role === "low" || c.role === "high" }));
-  const lowCase = cases.find((c) => c.role === "low");
-  const highCase = cases.find((c) => c.role === "high");
-  const adjustCase = cases.find((c) => c.role === "adjust") ?? null;
+  for (const [k, v] of Object.entries(inputs)) if (v !== undefined && k in d) inp[k] = v;
+  const cases = data.comparison.cases.map((c) => ({ ...c, setsRange: RANGE_ROLES.includes(c.role) }));
+  const lowCase = oneCase(cases, "low");
+  const baseCase = oneCase(cases, "base");
+  const highCase = oneCase(cases, "high");
   const warnings = cases.filter((c) => c.role === "warning");
 
-  let japanFactor = null, highUsed = highCase.keepRate, adjusted = false;
-  if (!blank(inp.japanKeepRate) && adjustCase && adjustCase.keepRate > 0) {
-    japanFactor = inp.japanKeepRate / adjustCase.keepRate;
-    highUsed = highCase.keepRate * japanFactor;
-    adjusted = true;
-  }
-  const lo = Math.min(lowCase.keepRate, highUsed), hi = Math.max(lowCase.keepRate, highUsed);
+  const lo = Math.min(lowCase.keepRate, highCase.keepRate), hi = Math.max(lowCase.keepRate, highCase.keepRate);
+  const base = baseCase.keepRate;
+  const rates = { low: lo, base, high: hi };
+  const each = (f) => ({ low: f(rates.low, "low"), base: f(rates.base, "base"), high: f(rates.high, "high") });
 
-  const per100 = { perYear: { low: 100 * lo, high: 100 * hi } };
+  const per100 = { perYear: each((r) => 100 * r) };
 
+  const cap = blank(inp.supplyCapPerYear) ? null : inp.supplyCapPerYear;
+  const held = (v) => (cap === null ? v : Math.min(v, cap));
   let cars = null;
   if (!blank(inp.petrolSalesPerYear)) {
     const n = inp.petrolSalesPerYear;
-    const uncapped = { perYear: { low: n * lo, high: n * hi } };
-    const cap = blank(inp.supplyCapPerYear) ? null : inp.supplyCapPerYear;
-    const capY = (x) => (cap === null ? x : Math.min(x, cap));
+    const uncapped = { perYear: each((r) => n * r) };
     cars = {
       petrolSalesPerYear: n, supplyCapPerYear: cap,
-      perYear: { low: capY(uncapped.perYear.low), high: capY(uncapped.perYear.high) },
+      perYear: each((_r, k) => held(uncapped.perYear[k])),
       uncapped,
-      capped: { low: cap !== null && uncapped.perYear.low > cap,
-        high: cap !== null && uncapped.perYear.high > cap },
+      capped: each((_r, k) => cap !== null && uncapped.perYear[k] > cap),
     };
+  }
+
+  // the likely range: a bell curve centred on the base case; the low and high cases mark the
+  // edges that hold endCasesChance; each side has its own spread = (distance to that end case) / z;
+  // the likely range is one spread each side of the centre (about 2 chances in 3). None when the
+  // cases are swapped or the base case lies outside them (the page then shows the end cases).
+  const chance = blank(inp.endCasesChance) ? null : checkChance(inp.endCasesChance, "endCasesChance");
+  const swapped = lowCase.keepRate > highCase.keepRate;
+  const baseOutside = base < lo || base > hi;
+  let likely = null;
+  if (chance !== null && !swapped && !baseOutside) {
+    const z = endCasesZ(chance);
+    const spread = { low: (base - lo) / z, high: (hi - base) / z };
+    const kr = { low: base - spread.low, high: base + spread.high };
+    const two = (f) => ({ low: f(kr.low), high: f(kr.high) });
+    let lcars = null;
+    if (cars) {
+      const uncapped = two((r) => cars.petrolSalesPerYear * r);
+      lcars = { perYear: { low: held(uncapped.low), high: held(uncapped.high) }, uncapped,
+        capped: { low: cap !== null && uncapped.low > cap, high: cap !== null && uncapped.high > cap } };
+    }
+    likely = { endCasesChance: chance, z, chance: LIKELY_RANGE_CHANCE, spread, keepRate: kr,
+      per100: two((r) => 100 * r), cars: lcars };
   }
 
   // warning: electric sales after the petrol version came back (Dodge, Jan-Sep)
@@ -934,18 +1065,15 @@ export function computeComparison(data, inputs = {}) {
     change: (a26.sales / a26.months) / (a25.sales / a25.months) - 1,
     source: a25.source === a26.source ? a25.source : `${a25.source},${a26.source}` } : null;
 
+  const brief = (c) => ({ key: c.key, label: c.label, market: c.market, keepRate: c.keepRate, source: c.source });
   return {
     cases,
-    low: { key: lowCase.key, label: lowCase.label, keepRate: lowCase.keepRate },
-    high: { key: highCase.key, label: highCase.label, keepRateUnadjusted: highCase.keepRate,
-      keepRate: highUsed, adjustedForJapan: adjusted },
-    adjust: adjustCase ? { key: adjustCase.key, label: adjustCase.label,
-      keepRate: adjustCase.keepRate } : null,
-    japanKeepRate: blank(inp.japanKeepRate) ? null : inp.japanKeepRate,
-    japanFactor,
-    range: { low: lo, high: hi, swapped: lowCase.keepRate > highUsed },
+    low: brief(lowCase), base: brief(baseCase), high: brief(highCase),
+    reference: cases.filter((c) => c.role === "reference").map((c) => ({ ...brief(c), note: c.note })),
+    range: { low: lo, high: hi, swapped, baseOutside },
     warning, afterLaunch,
     per100, cars,
+    endCasesChance: chance, likely,
     unit: cars ? "cars a year" : "cars per 100 petrol cars a year",
     status: cars ? "cars" : "per_100",
   };
@@ -977,13 +1105,18 @@ export function defaultYearsBuyerKeepsCar(data) {
  *         carsPerYear: { status: "ok"|"needs_years", value } }
  *   sam { key, method: "bottom_up", status: "not counted yet", households: { value: null },
  *         carsPerYear: { value: null }, bounds: { low, high } }   (where the count must land:
- *         between the SOM high end and TAM; low is null when SOM is not known)
+ *         between the SOM likely high end (the end case's when there is no likely range) and
+ *         TAM; low is null when SOM is not known)
  *   som { key, method: "comparison", status: "ok"|"needs_years"|"needs_sales",
- *         households: { low, high } (null unless "ok"),
- *         carsPerYear: { status: "cars"|"needs_sales", low, high, capped, supplyCap, per100,
- *                        petrolSalesPerYear } }
- *   share: SOM households as a share of TAM households, { low, high } (null when either is
- *          missing or TAM is 0).
+ *         households: { low, base, high } (null unless "ok"; base = the headline figure; low and
+ *         high = the end cases),
+ *         carsPerYear: { status: "cars"|"needs_sales", low, base, high, capped: {low, base, high},
+ *                        supplyCap, per100: {low, base, high}, petrolSalesPerYear },
+ *         likely: null | { per100: {low, high}, carsPerYear: null | {low, high, capped: {low, high}},
+ *                          households: null | {low, high} } }   (the likely range; null when the
+ *         comparison has none)
+ *   share: SOM households as a share of TAM households, { low, base, high, likely: null |
+ *          {low, high} } (null when either is missing or TAM is 0).
  */
 export function computeMarketLevels(data, options = {}) {
   const c = computeComparison(data, options.comparison ?? {});
@@ -995,21 +1128,36 @@ export function computeMarketLevels(data, options = {}) {
     carsPerYear: { status: years === null ? "needs_years" : "ok", value: years === null ? null : households / years } };
 
   const cars = c.cars
-    ? { status: "cars", low: c.cars.perYear.low, high: c.cars.perYear.high, capped: c.cars.capped,
-        supplyCap: c.cars.supplyCapPerYear, per100: c.per100.perYear, petrolSalesPerYear: c.cars.petrolSalesPerYear }
-    : { status: "needs_sales", low: null, high: null, capped: null, supplyCap: null, per100: c.per100.perYear,
-        petrolSalesPerYear: null };
+    ? { status: "cars", low: c.cars.perYear.low, base: c.cars.perYear.base, high: c.cars.perYear.high,
+        capped: c.cars.capped, supplyCap: c.cars.supplyCapPerYear, per100: c.per100.perYear,
+        petrolSalesPerYear: c.cars.petrolSalesPerYear }
+    : { status: "needs_sales", low: null, base: null, high: null, capped: null, supplyCap: null,
+        per100: c.per100.perYear, petrolSalesPerYear: null };
   const somStatus = !c.cars ? "needs_sales" : years === null ? "needs_years" : "ok";
+  // the likely range (one spread each side of the base case); null when the comparison has none
+  const L = c.likely;
+  const likely = L ? {
+    per100: L.per100,
+    carsPerYear: L.cars ? { low: L.cars.perYear.low, high: L.cars.perYear.high, capped: L.cars.capped } : null,
+    households: somStatus === "ok" ? { low: L.cars.perYear.low * years, high: L.cars.perYear.high * years } : null,
+  } : null;
   const som = { key: "som", method: "comparison", status: somStatus,
-    households: somStatus === "ok" ? { low: cars.low * years, high: cars.high * years } : { low: null, high: null },
-    carsPerYear: cars };
+    households: somStatus === "ok" ? { low: cars.low * years, base: cars.base * years, high: cars.high * years }
+      : { low: null, base: null, high: null },
+    carsPerYear: cars, likely };
 
+  // the count must land above the SOM figure the Overview shows: the likely high end (the end
+  // case when there is no likely range)
+  const somTop = likely && likely.households ? likely.households.high : som.households.high;
   const sam = { key: "sam", method: "bottom_up", status: "not counted yet", households: { value: null },
-    carsPerYear: { value: null }, bounds: { low: som.households.high, high: households } };
+    carsPerYear: { value: null }, bounds: { low: somTop, high: households } };
 
-  const share = som.status === "ok" && households > 0
-    ? { low: som.households.low / households, high: som.households.high / households }
-    : { low: null, high: null };
+  const okShare = som.status === "ok" && households > 0;
+  const share = okShare
+    ? { low: som.households.low / households, base: som.households.base / households,
+        high: som.households.high / households,
+        likely: likely && likely.households ? { low: likely.households.low / households, high: likely.households.high / households } : null }
+    : { low: null, base: null, high: null, likely: null };
   return { yearsBuyerKeepsCar: years, unit: "households", levels: [tam, sam, som], share };
 }
 

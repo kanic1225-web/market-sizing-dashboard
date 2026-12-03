@@ -23,9 +23,9 @@ export const NAV = [
   { group: "bottom-up", title: "Bottom-up", route: "bottom-up", words: "who we target SAM target customer profiles", children: [] },
   { group: "comparison", title: "Comparison", children: [
     { route: "comparison/overview", title: "Overview", words: "expected to buy SOM" },
-    { route: "comparison/high", title: "High case", caseRole: "high" },
     { route: "comparison/low", title: "Low case", caseRole: "low" },
-    { route: "comparison/adjust", title: "Japan adjustment", caseRole: "adjust" },
+    { route: "comparison/base", title: "Base case", caseRole: "base", words: "middle headline Japan" },
+    { route: "comparison/high", title: "High case", caseRole: "high" },
     { route: "comparison/warning", title: "Warning case", caseRole: "warning" },
     { route: "comparison/after-launch", title: "After launch" },
     { route: "comparison/limits", title: "Limits", limits: true },
@@ -46,6 +46,9 @@ function buildPages() {
 buildPages();
 
 export const DEFAULT_ROUTE = "overview";
+
+/** Old addresses that still load: old route -> the page it shows now. */
+export const ROUTE_ALIASES = { "comparison/adjust": "comparison/base" };
 
 /** Data-driven elements per page: key -> short label (used in the Sources page links). */
 export const ELEMENTS = {
@@ -102,9 +105,11 @@ export const ELEMENTS = {
     "start-chart": "starting number chart",
     "start-average": "starting number",
   },
-  "comparison/high": { "keep-rate": "keep rate", "chart": "yearly sales" },
   "comparison/low": { "keep-rate": "keep rate", "chart": "sales" },
-  "comparison/adjust": { "keep-rate": "keep rate", "chart": "yearly sales" },
+  "comparison/base": { "keep-rate": "keep rate in Japan", "chart": "yearly sales in Japan",
+    "world-keep-rate": "keep rate worldwide (supporting evidence)",
+    "world-chart": "yearly sales worldwide (supporting evidence)" },
+  "comparison/high": { "keep-rate": "keep rate", "chart": "yearly sales" },
   "comparison/warning": { "keep-rate": "keep rate", "chart": "yearly sales",
     "after-return": "sales after the petrol version came back" },
   "comparison/after-launch": { "chart": "cars a month" },

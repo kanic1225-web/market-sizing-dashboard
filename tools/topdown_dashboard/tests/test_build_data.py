@@ -152,13 +152,32 @@ class TestOutputs(unittest.TestCase):
         note = {r["key"]: r["note"] for r in self.tabs["settings"]}["years_buyer_keeps_car"]
         self.assertIn("assumption", note)
         self.assertIn("households that own one", note)
-        for k in ("japan_keep_rate", "supply_cap_per_year"):
-            self.assertIsNone(s[k], k)
-        # the starting number of the comparison: worked out in the build, not typed
-        self.assertEqual(s["petrol_sales_per_year_japan"], (1374 + 1266 + 997 + 1416) / 4)
-        note = {r["key"]: r["note"] for r in self.tabs["settings"]}["petrol_sales_per_year_japan"]
-        self.assertIn("average", note)
-        self.assertIn("2017 to 2020", note)
+        self.assertIsNone(s["supply_cap_per_year"])
+        # the likely range: the chance that the car lands between the low and the high case
+        self.assertEqual(s["end_cases_chance"], 0.9)
+        self.assertEqual(s["end_cases_chance"], b.END_CASES_CHANCE)
+        note = {r["key"]: r["note"] for r in self.tabs["settings"]}["end_cases_chance"]
+        for need in ("between the low and the high case", "Our assumption", "width of the likely range",
+                     "9 chances in 10", "2 chances in 3"):
+            self.assertIn(need, note)
+        keys = [r["key"] for r in self.tabs["settings"]]
+        self.assertEqual(keys.index("end_cases_chance"), keys.index("supply_cap_per_year") + 1)
+        notes = {r["key"]: r["note"] for r in self.tabs["settings"]}
+        # the starting number of the comparison: worked out in the build, not typed. Five years:
+        # 2017 to 2020 and 2024; 2016 and 2025 are shown but left out
+        self.assertEqual(s["petrol_sales_per_year_japan"], (1374 + 1266 + 997 + 1416 + 1200) / 5)
+        self.assertAlmostEqual(s["petrol_sales_per_year_japan"], 1250.6)
+        note = notes["petrol_sales_per_year_japan"]
+        self.assertIn("average of 5 years, 2017 to 2020 and 2024", note)
+        self.assertIn("2017: 1,374, 2018: 1,266, 2019: 997, 2020: 1,416, 2024: 1,200", note)
+        self.assertIn("2016 (1,533) is left out: it includes the older type.", note)
+        self.assertIn("2025 (1,571) is left out", note)
+        self.assertIn("probably", note)
+        self.assertIn("2021 to 2023 are not known", note)
+        # the Japan adjustment is gone: no keep rate in Japan among the settings (the base case
+        # in comparison_cases carries it)
+        self.assertNotIn("japan_keep_rate", s)
+        self.assertFalse(any("adjust" in r["note"].lower() for r in self.tabs["settings"]))
 
     def test_parking_counts(self):
         lots = self.tabs["parking_lots"]
@@ -203,7 +222,42 @@ class TestOutputs(unittest.TestCase):
         self.assertEqual(round(c["macan_worldwide"]["keep_rate"] * 100), 52)
         self.assertEqual(round(c["dodge_charger_us"]["keep_rate"] * 100), 6)
         self.assertEqual(c["dodge_charger_us"]["petrol_sales"], 120_880)
-        self.assertEqual(sorted(r["role"] for r in c.values()), ["adjust", "high", "low", "warning"])
+        # three measured cases set the result; the worldwide case is supporting evidence only
+        self.assertEqual([r["role"] for r in self.tabs["comparison_cases"]],
+                         ["low", "base", "high", "reference", "warning"])
+        self.assertEqual([r["key"] for r in self.tabs["comparison_cases"]],
+                         ["abarth_europe", "macan_japan", "macan_germany", "macan_worldwide", "dodge_charger_us"])
+        self.assertEqual(c["macan_worldwide"]["role"], "reference")
+        self.assertIn("never in the range", c["macan_worldwide"]["note"])
+        # the high case is Germany as measured, not scaled
+        self.assertEqual(c["macan_germany"]["keep_rate"], 6245 / 7275)
+        for r in self.tabs["comparison_cases"]:
+            self.assertNotIn("adjust", r["note"].lower(), r["key"])
+
+    def test_base_case_from_the_japan_rows(self):
+        base = {r["key"]: r for r in self.tabs["comparison_cases"]}["macan_japan"]
+        self.assertEqual((base["label"], base["market"], base["role"], base["source"]),
+                         ("Macan, Japan", "Japan", "base", "japan_sales_2024_2025"))
+        self.assertEqual((base["electric_sales"], base["electric_period"], base["petrol_sales"],
+                          base["petrol_period"]), (1118, "2025", 2174, "2024"))
+        self.assertEqual(base["keep_rate"], 1118 / 2174)
+        rate, e, p = b.japan_keep_rate(self.tabs["comparison_series"])
+        self.assertEqual(rate, base["keep_rate"])
+        self.assertEqual((e["year"], e["sales"], p["year"], p["sales"]), (2025, 1118, 2024, 2174))
+        self.assertIn("electric sales in 2025 ÷ petrol sales in 2024", base["note"])
+        self.assertIn("still on sale in 2025 (1,518 sold)", base["note"])
+        # nothing typed: change the rows, the case follows (figures, periods, rate and note)
+        changed = [dict(r) for r in self.tabs["comparison_series"]]
+        for r in changed:
+            if r["key"] == "jp_macan_electric_2025":
+                r["sales"] = 1000
+            if r["key"] == "jp_macan_petrol_2025":
+                r["sales"] = 900
+        row = {r["key"]: r for r in b.comparison_cases(changed)}["macan_japan"]
+        self.assertEqual((row["electric_sales"], row["petrol_sales"], row["keep_rate"]), (1000, 2174, 1000 / 2174))
+        self.assertIn("(900 sold)", row["note"])
+        # the base case's entry in the build has no typed series keys or figures
+        self.assertNotIn("electric", json.dumps([c for c in b.COMPARISON_CASES if c["role"] == "base"]))
         ser = {r["key"]: r["sales"] for r in self.tabs["comparison_series"]}
         self.assertEqual(ser["de_macan_not_electric_2024"], 4_051)
         self.assertEqual(ser["de_macan_electric_2026_jan_oct"], 4_617)
@@ -243,8 +297,8 @@ class TestOutputs(unittest.TestCase):
             for part in s["used_in"].split(";"):
                 route, _, el = part.strip().partition("#")
                 self.assertTrue(route and el, part)
-            if s["key"] == "parking_listings":
-                self.assertIsNone(s["url"])      # collected by us: no public link
+            if s["key"] in ("parking_listings", "japan_sales_2024_2025"):
+                self.assertIsNone(s["url"])      # collected by us / supplied to us: no public link
             else:
                 self.assertTrue(str(s["url"]).startswith("https://"), s["key"])
         urls = {s["key"]: s["url"] for s in self.tabs["sources"]}
@@ -271,9 +325,14 @@ class TestOutputs(unittest.TestCase):
         rows = [r for r in self.tabs["comparison_series"] if r["group"] == "japan_petrol_model"]
         self.assertEqual([(r["year"], r["sales"], r["used"]) for r in rows],
                          [(2016, 1533, False), (2017, 1374, True), (2018, 1266, True),
-                          (2019, 997, True), (2020, 1416, True)])
+                          (2019, 997, True), (2020, 1416, True), (2024, 1200, True),
+                          (2025, 1571, False)])
         self.assertEqual(rows[0]["note"], "Older type")
-        self.assertTrue(all(r["source"] == "japan_deliveries" for r in rows))
+        self.assertEqual(rows[-1]["note"], "Last year of production")
+        self.assertTrue(all(r["note"] is None for r in rows if r["used"]))
+        # 2021 to 2023 are not known: no rows at all (a gap, never zero)
+        self.assertFalse(any(2021 <= r["year"] <= 2023 for r in rows))
+        self.assertEqual([r["source"] for r in rows], ["japan_deliveries"] * 5 + ["japan_sales_2024_2025"] * 2)
         self.assertTrue(all(r["model"] == "The petrol model it replaces" for r in rows))
         self.assertTrue(all(r["key"].startswith("jp_petrol_model_") for r in rows))
         src = {s["key"]: s for s in self.tabs["sources"]}["japan_deliveries"]
@@ -282,13 +341,60 @@ class TestOutputs(unittest.TestCase):
         self.assertIn("comparison/overview#start-chart", src["used_in"])
         self.assertIn("overview#range-chart", src["used_in"])
 
+    def test_japan_macan_series_and_new_source(self):
+        rows = [r for r in self.tabs["comparison_series"] if r["group"] == "japan_macan"]
+        self.assertEqual([(r["key"], r["market"], r["model"], r["fuel"], r["year"], r["period"],
+                           r["months"], r["sales"], r["source"]) for r in rows],
+                         [("jp_macan_petrol_2024", "Japan", "Macan", "petrol", 2024, "Jan-Dec", 12, 2174, "japan_sales_2024_2025"),
+                          ("jp_macan_petrol_2025", "Japan", "Macan", "petrol", 2025, "Jan-Dec", 12, 1518, "japan_sales_2024_2025"),
+                          ("jp_macan_electric_2024", "Japan", "Macan", "electric", 2024, "Jan-Dec", 12, 0, "japan_sales_2024_2025"),
+                          ("jp_macan_electric_2025", "Japan", "Macan", "electric", 2025, "Jan-Dec", 12, 1118, "japan_sales_2024_2025")])
+        src = {s["key"]: s for s in self.tabs["sources"]}["japan_sales_2024_2025"]
+        self.assertEqual(src["name"], "Sales in Japan by model, 2024 and 2025 (Porsche)")
+        self.assertEqual(src["credit_line"], "Porsche")
+        self.assertIsNone(src["url"])
+        self.assertIn("starting number", src["used_for"])
+        self.assertIn("base case", src["used_for"])
+        self.assertEqual((src["licence"], src["terms_name"], src["terms_url"], src["commercial_use"],
+                          src["condition"], src["terms_checked"]),
+                         ("No published terms of use", "No published terms of use", None, "Not addressed",
+                          "We show the figures with the credit Porsche.", "2026-12-03"))
+        used = src["used_in"].split("; ")
+        for t in ("overview#range-chart", "overview#cmp-result", "comparison/overview#result",
+                  "comparison/overview#start-chart", "comparison/overview#start-average",
+                  "comparison/overview#keep-range", "comparison/base#keep-rate",
+                  "comparison/base#chart"):
+            self.assertIn(t, used)
+        self.assertFalse(any("adjust" in t for t in used))
+        # the worldwide deliveries feed only the supporting evidence on the base case page
+        world = {s["key"]: s for s in self.tabs["sources"]}["deliveries"]["used_in"]
+        self.assertEqual(world, "comparison/base#world-keep-rate; comparison/base#world-chart")
+        # the old annual reports keep what they still feed
+        old = {s["key"]: s for s in self.tabs["sources"]}["japan_deliveries"]["used_in"].split("; ")
+        for t in ("comparison/overview#start-chart", "comparison/overview#start-average",
+                  "comparison/overview#result"):
+            self.assertIn(t, old)
+        self.assertNotIn("comparison/base#keep-rate", old)
+        # the keep rate is computed from the rows: change a row, the rate follows
+        changed = [dict(r) for r in self.tabs["comparison_series"]]
+        for r in changed:
+            if r["key"] == "jp_macan_electric_2025":
+                r["sales"] = 1000
+        self.assertEqual(b.japan_keep_rate(changed)[0], 1000 / 2174)
+
+    def test_years_text(self):
+        self.assertEqual(b.years_text([2017, 2018, 2019, 2020, 2024]), "2017 to 2020 and 2024")
+        self.assertEqual(b.years_text([2021, 2022, 2023]), "2021 to 2023")
+        self.assertEqual(b.years_text([2016, 2018, 2019, 2024]), "2016, 2018, 2019 and 2024")
+        self.assertEqual(b.years_text([2024]), "2024")
+
     def test_limits(self):
         rows = self.tabs["limits"]
         self.assertEqual(b.COLUMNS["limits"], ["method", "order", "title", "text", "effect", "where"])
         self.assertIn("limits", b.OPTIONAL_TABS)
         by = {m: [r for r in rows if r["method"] == m] for m in ("top-down", "comparison")}
-        self.assertEqual((len(by["top-down"]), len(by["comparison"])), (12, 9))
-        self.assertEqual(len(rows), 21)
+        self.assertEqual((len(by["top-down"]), len(by["comparison"])), (12, 10))
+        self.assertEqual(len(rows), 22)
         td = by["top-down"]
         self.assertEqual((td[1]["effect"], td[10]["title"], td[11]["title"]),
                          ("either", "'Already has a car' is not the same as room for a second car",
@@ -301,9 +407,36 @@ class TestOutputs(unittest.TestCase):
         self.assertIn("top-down/overview#step-has_car", td[1]["where"])
         self.assertEqual([r["order"] for r in td], list(range(1, 13)))
         self.assertTrue(all(r["effect"] in ("too_high", "too_low", "either") for r in rows))
-        self.assertEqual([r["order"] for r in by["comparison"]], list(range(1, 10)))
-        self.assertEqual(by["comparison"][2]["title"], "The starting number is old")
-        self.assertEqual(by["comparison"][8]["title"], "Japan buys more sports cars than most countries")
+        self.assertEqual([r["order"] for r in by["comparison"]], list(range(1, 11)))
+        self.assertEqual(by["comparison"][2]["title"], "The starting number mixes two kinds of figure")
+        start = by["comparison"][2]["text"]
+        for need in ("2017 to 2020 and 2024", "deliveries", "sales", "2021 to 2023 are not known",
+                     "2025 is left out", "probably"):
+            self.assertIn(need, start)
+        # three cases, each a single case; the base case is from Japan in one year; it is an SUV
+        cmp = by["comparison"]
+        self.assertEqual(cmp[0]["title"], "Each end of the range rests on one case")
+        self.assertIn("low, base and high", cmp[0]["text"])
+        self.assertEqual(cmp[1]["title"], "The low and high cases are from Europe")
+        self.assertIn("The base case is from Japan", cmp[1]["text"])
+        self.assertIn("one year", cmp[1]["text"])
+        self.assertIn("still on sale", cmp[1]["text"])
+        self.assertIn("comparison/base#keep-rate", cmp[1]["where"])
+        self.assertEqual((cmp[8]["title"], cmp[8]["effect"]), ("The base case is an SUV, not a sports car", "too_high"))
+        self.assertIn("comparison/base#keep-rate", cmp[8]["where"])
+        # the likely range: its three assumptions, none measured, about 1 in 3 outside it
+        like = cmp[9]
+        self.assertEqual((like["title"], like["effect"]), ("The likely range rests on three assumptions", "either"))
+        for need in ("bell curve", "centred on the base case", "9 chances in 10", "None of the three is measured",
+                     "1 in 3", "outside the likely range"):
+            self.assertIn(need, like["text"])
+        self.assertIn("comparison/overview#keep-range", like["where"])
+        for word in ("standard deviation", "quantile", "confidence"):
+            self.assertNotIn(word, like["text"].lower())
+        self.assertIn("from the low to the high case", cmp[0]["text"])
+        self.assertFalse(any("adjust" in r["text"].lower() or "adjust" in r["where"] or "Only two cases" in r["title"]
+                             for r in rows))
+        self.assertFalse(any("not known yet" in r["text"] or "No newer figure" in r["text"] for r in rows))
         self.assertEqual(by["top-down"][2]["title"], "The years a buyer keeps a car is our own assumption")
         self.assertIn("{years_buyer_keeps_car}", by["top-down"][2]["text"])
         self.assertIn("our own assumption, not a survey figure", by["top-down"][2]["text"])
@@ -462,7 +595,9 @@ class TestPublicSafety(unittest.TestCase):
         with open(ROOT / "parking_weight" / "at_parking" / "spaces.csv", encoding="utf-8-sig",
                   newline="") as fh:
             for r in csv.DictReader(fh):
-                if len(r["name"]) >= 4:
+                # a name that is one plain lowercase English word (today one lot) says nothing
+                # about the lot, and the page needs such words in its own text
+                if len(r["name"]) >= 4 and not re.fullmatch(r"[a-z]+", r["name"]):
                     names.add(r["name"])
                 if len(r["address_norm"]) >= 6:
                     names.add(r["address_norm"])

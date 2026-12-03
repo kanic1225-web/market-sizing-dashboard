@@ -10,8 +10,8 @@ import { helpBtn } from "./help.js";
 
 const q = (root, sel) => root.querySelector(sel);
 const svgEl = (label = "") => `<svg class="chart" role="img" aria-label="${esc(label)}"></svg>`;
-const range = (lo, hi) => (fmtInt(lo) === fmtInt(hi) ? fmtInt(lo) : `${fmtInt(lo)}–${fmtInt(hi)}`);
-const hhRange = (lo, hi) => (fmtHH(lo) === fmtHH(hi) ? fmtHH(lo) : `${fmtHH(lo)}–${fmtHH(hi)}`);
+const range = (lo, hi) => (fmtInt(lo) === fmtInt(hi) ? fmtInt(lo) : `${fmtInt(lo)} to ${fmtInt(hi)}`);
+const hhRange = (lo, hi) => (fmtHH(lo) === fmtHH(hi) ? fmtHH(lo) : `${fmtHH(lo)} to ${fmtHH(hi)}`);
 const known = (v) => typeof v === "number" && Number.isFinite(v);
 
 // ================================================================== Overview
@@ -32,10 +32,41 @@ const levelRow = (L) => `
       <a class="fn-go" href="#" data-go="${L.go}">${L.method} <span aria-hidden="true">→</span></a>
     </div>
     <div class="fn-fig">
-      <div class="fn-hh"><b class="num" data-v="${L.key}-hh"${PROV[L.key].hh ? ` data-prov="${PROV[L.key].hh}"` : ""}></b> <span data-v="${L.key}-u"></span></div>
+      <div class="fn-hh"><span class="fn-about" data-v="${L.key}-about"></span><b class="num" data-v="${L.key}-hh"${PROV[L.key].hh ? ` data-prov="${PROV[L.key].hh}"` : ""}></b> <span data-v="${L.key}-u"></span><span class="fn-range" data-v="${L.key}-range"></span></div>
       <div class="fn-cars" data-v="${L.key}-cars"${PROV[L.key].cars ? ` data-prov="${PROV[L.key].cars}"` : ""}></div>
     </div>
   </div>`;
+
+/**
+ * The texts of the SOM row and the share line (no DOM): the base case first, then the likely
+ * range (2 chances in 3; the low and high cases when there is no likely range).
+ * -> { households: number | null (the base case; null = waiting), range: "(2,100 to 4,500)",
+ *      waiting (the message when there is no number), cars, share, likely (true = the ranges
+ *      are the likely range) }
+ */
+export function somTexts(m) {
+  const som = m.levels[2], cy = som.carsPerYear, lk = som.likely;
+  const ok = som.status === "ok";
+  // the range shown: the likely range when there is one, else the end cases
+  const hh = lk && lk.households ? lk.households : som.households;
+  const cars = lk && lk.carsPerYear ? lk.carsPerYear : cy;
+  const p100 = lk ? lk.per100 : cy.per100;
+  const sh = m.share.likely ? { ...m.share.likely, base: m.share.base } : m.share;
+  const capped = (cy.capped && cy.capped.base) || (cars.capped && cars.capped.high);
+  const pct = known(sh.low) && known(sh.high)
+    ? (fmtSmallPct(sh.low) === fmtSmallPct(sh.high) ? fmtSmallPct(sh.low) : `${fmtSmallPct(sh.low)} to ${fmtSmallPct(sh.high)}`) : "";
+  return {
+    likely: !!lk,
+    households: ok ? som.households.base : null,
+    range: ok ? `(${hhRange(hh.low, hh.high)})` : "",
+    waiting: ok ? "" : som.status === "needs_years" ? "Type the years a buyer keeps a car in the filters." : "Waiting for the petrol model's sales in Japan",
+    cars: cy.status === "cars"
+      ? `about ${fmtInt(cy.base)} cars a year (${range(cars.low, cars.high)})${capped ? ", held to the supply cap" : ""}`
+      : `about ${fmtInt(cy.per100.base)} per 100 petrol cars sold a year (${range(p100.low, p100.high)})`,
+    share: known(sh.base) && pct
+      ? `Expected to buy is about ${fmtSmallPct(sh.base)} of the households that could buy (${pct}): about ${fmtOneIn(sh.base)}.` : "",
+  };
+}
 
 export const overview = {
   head: () => ({ eyebrow: "Overview", title: "How big is the market?",
@@ -53,10 +84,13 @@ export const overview = {
         <p class="fn-conv" data-v="conv"></p>
       </section>`;
     const v = (k) => q(root, `[data-v="${k}"]`);
-    /** A level's households: a number (counts up), a range, or no number and a short message. */
-    const setHH = (key, num, unit) => {
+    /** A level's households: a number (counts up), or no number and a short message; with
+     *  "about" before it and a range after it when given (SOM: the base case, then low to high). */
+    const setHH = (key, num, unit, { about = false, range: rng = "" } = {}) => {
       if (typeof num === "number") tweenText(v(`${key}-hh`), num, fmtHH); else swap(v(`${key}-hh`), num);
+      swap(v(`${key}-about`), about ? "about" : "");
       swap(v(`${key}-u`), unit);
+      swap(v(`${key}-range`), rng);
       q(root, `[data-level="${key}"]`).classList.toggle("is-waiting", num === "");
     };
     return {
@@ -74,22 +108,13 @@ export const overview = {
         if (known(sam.households.value)) setHH("sam", sam.households.value, "households");
         else setHH("sam", "", "Not counted yet");
         swap(v("sam-cars"), known(sam.carsPerYear.value) ? `about ${fmtInt(sam.carsPerYear.value)} buy a car each year` : "");
-        // SOM: households = cars a year x years; cars a year is the comparison range itself
+        // SOM: the base case first, the likely range beside it (the end cases when there is none)
+        const st = somTexts(m);
+        if (st.households !== null) setHH("som", st.households, "households", { about: true, range: st.range });
+        else setHH("som", "", st.waiting);
         const cy = som.carsPerYear;
-        if (som.status === "ok") setHH("som", hhRange(som.households.low, som.households.high), "households");
-        else if (som.status === "needs_years") setHH("som", "", "Type the years a buyer keeps a car in the filters.");
-        else setHH("som", "", "Waiting for the petrol model's sales in Japan");
-        swap(v("som-cars"), cy.status === "cars"
-          ? `${range(cy.low, cy.high)} cars a year${cy.capped && cy.capped.high ? ", held to the supply cap" : ""}`
-          : `${range(cy.per100.low, cy.per100.high)} per 100 petrol cars sold a year`);
-
-        // SOM as a share of TAM
-        const sh = m.share;
-        if (known(sh.low) && known(sh.high)) {
-          const pct = fmtSmallPct(sh.low) === fmtSmallPct(sh.high) ? fmtSmallPct(sh.low) : `${fmtSmallPct(sh.low)} to ${fmtSmallPct(sh.high)}`;
-          const one = fmtOneIn(sh.low) === fmtOneIn(sh.high) ? fmtOneIn(sh.low) : `${fmtOneIn(sh.low)} to ${fmtOneIn(sh.high)}`;
-          swap(v("share"), `Expected to buy is ${pct} of the households that could buy: about ${one}.`);
-        } else swap(v("share"), "");
+        swap(v("som-cars"), st.cars);
+        swap(v("share"), st.share);
 
         // the formula
         const yTxt = years === null ? "the years a buyer keeps a car" : `${fmt1(years)} years a buyer keeps a car`;
@@ -139,7 +164,8 @@ export const bottomUp = {
       update(c) {
         const box = q(root, ".bu-land");
         const w = widthOf(box, 720);
-        const { nodes, label } = landNodes(c.levels().levels[1].bounds, w);
+        const m = c.levels();
+        const { nodes, label } = landNodes(m.levels[1].bounds, w, { likely: !!(m.levels[2].likely && m.levels[2].likely.households) });
         drawSvg(q(box, "svg"), w, LAND_H, nodes, label);
       },
     };

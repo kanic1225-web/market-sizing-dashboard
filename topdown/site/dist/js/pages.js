@@ -2,7 +2,7 @@
 // The rate steps' pages come from the steps tab (addStepPages, called once the data is loaded).
 import { overview, bottomUp, sources, limitsPage } from "./pages_misc.js";
 import { tdOverview, tdIncome, tdParking, tdCharging, stepPage } from "./pages_topdown.js";
-import { cmpOverview, cmpHigh, cmpLow, cmpAdjust, cmpWarning, cmpAfter } from "./pages_comparison.js";
+import { cmpOverview, cmpLow, cmpBase, cmpHigh, cmpWarning, cmpAfter } from "./pages_comparison.js";
 import { STEP_PAGES } from "./registry.js";
 
 export const PAGE_MODULES = {
@@ -14,9 +14,9 @@ export const PAGE_MODULES = {
   "top-down/limits": limitsPage("top-down"),
   "bottom-up": bottomUp,
   "comparison/overview": cmpOverview,
-  "comparison/high": cmpHigh,
   "comparison/low": cmpLow,
-  "comparison/adjust": cmpAdjust,
+  "comparison/base": cmpBase,
+  "comparison/high": cmpHigh,
   "comparison/warning": cmpWarning,
   "comparison/after-launch": cmpAfter,
   "comparison/limits": limitsPage("comparison"),

@@ -7,7 +7,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as E from "../../../topdown/site/dist/js/engine.js";
-import { NAV, PAGES, ELEMENTS, PANEL_ELEMENTS, STEP_PAGES, targetLabel, methodOf, registerSteps, targetExists, stepRoute } from "../../../topdown/site/dist/js/registry.js";
+import { NAV, PAGES, ELEMENTS, PANEL_ELEMENTS, STEP_PAGES, ROUTE_ALIASES, targetLabel, methodOf, registerSteps, targetExists, stepRoute } from "../../../topdown/site/dist/js/registry.js";
+import { PAGE_MODULES } from "../../../topdown/site/dist/js/pages.js";
 import { ageWords, ageStepWords, affordWords, fmtMillion, parseCount, fmtHH, fmtInt, fmtPct, fmtRate, fmtM, fmtDist, stepChange, niceTicks } from "../../../topdown/site/dist/js/format.js";
 import { defaultState, stateToHash, applyHash, funnelFilters, comparisonInputs, sharedParams, resetAllState } from "../../../topdown/site/dist/js/state.js";
 import { resetPage, panelGroups } from "../../../topdown/site/dist/js/filters.js";
@@ -86,7 +87,10 @@ test("registry: menu, labels and methods", () => {
   assert.deepEqual(NAV[1].children.map((c) => c.title),
     ["Overview", "Income", "Parking", "Charging", "Already has a car", "Limits"]);
   assert.deepEqual(NAV[3].children.map((c) => c.title),
-    ["Overview", "High case", "Low case", "Japan adjustment", "Warning case", "After launch", "Limits"]);
+    ["Overview", "Low case", "Base case", "High case", "Warning case", "After launch", "Limits"]);
+  assert.deepEqual(NAV[3].children.filter((c) => c.caseRole).map((c) => [c.route, c.caseRole]),
+    [["comparison/low", "low"], ["comparison/base", "base"], ["comparison/high", "high"], ["comparison/warning", "warning"]]);
+  assert.ok(!PAGES.some((p) => p.route === "comparison/adjust"));
   assert.equal(stepRoute("has_car"), "top-down/has-car");
   assert.ok(!PAGES.some((p) => p.route === "top-down/owns-car"));
   assert.ok(!PAGES.some((p) => p.route === "top-down/two-cars"));
@@ -246,6 +250,20 @@ test("state: links made before the two-car step was removed still load and ignor
   assert.equal(applyHash("#/top-down/two-cars", D, d).route, "overview");
 });
 
+test("state: the old Japan adjustment address loads the base case page", () => {
+  const d = defaultState(D);
+  assert.equal(ROUTE_ALIASES["comparison/adjust"], "comparison/base");
+  assert.equal(applyHash("#/comparison/adjust", D, d).route, "comparison/base");
+  assert.equal(applyHash("#/comparison/adjust/", D, d).route, "comparison/base");
+  const withYears = applyHash("#/comparison/adjust?yk=7", D, d);
+  assert.equal(withYears.route, "comparison/base");
+  assert.equal(withYears.yearsKept, 7);
+  assert.equal(stateToHash(withYears, D), "#/comparison/base?yk=7");   // links written from it use the new address
+  assert.equal(applyHash("#/comparison/base", D, d).route, "comparison/base");
+  assert.ok(PAGE_MODULES["comparison/base"]);
+  assert.equal(PAGE_MODULES["comparison/adjust"], undefined);
+});
+
 test("limits: every See it target exists; no limits page for Bottom-up", () => {
   let n = 0;
   for (const r of D.limits) {
@@ -256,7 +274,7 @@ test("limits: every See it target exists; no limits page for Bottom-up", () => {
       assert.ok([r.method, null].includes(methodOf(u.route)), `${r.title}: ${u.route}`);
     }
   }
-  assert.equal(n, 29);
+  assert.equal(n, 35);
   assert.ok(PAGES.some((p) => p.route === "top-down/limits"));
   assert.ok(PAGES.some((p) => p.route === "comparison/limits"));
   assert.ok(!PAGES.some((p) => p.route === "bottom-up/limits"));
@@ -272,6 +290,63 @@ test("the starting number's elements are registered and claimed by the new sourc
   const t = src.usedIn.map((u) => `${u.route}#${u.element}`);
   for (const k of ["comparison/overview#start-chart", "comparison/overview#start-average", "comparison/overview#result",
     "overview#range-chart", "overview#cmp-result"]) assert.ok(t.includes(k), k);
+});
+
+test("sales in Japan from the car maker: no link, wired to every element that uses it", () => {
+  const src = D.sources.find((s) => s.key === "japan_sales_2024_2025");
+  assert.equal(src.name, "Sales in Japan by model, 2024 and 2025 (Porsche)");
+  assert.equal(src.credit_line, "Porsche");
+  assert.equal(src.url ?? null, null);              // an empty link is allowed: no link is made up
+  const t = src.usedIn.map((u) => `${u.route}#${u.element}`);
+  assert.deepEqual(t, ["overview#range-chart", "overview#cmp-result", "comparison/overview#result",
+    "comparison/overview#start-chart", "comparison/overview#start-average", "comparison/overview#keep-range",
+    "comparison/base#keep-rate", "comparison/base#chart"]);
+  for (const u of src.usedIn) assert.ok(targetExists(u.route, u.element), `${u.route}#${u.element}`);
+  // the old annual reports still feed the starting number
+  const old = D.sources.find((s) => s.key === "japan_deliveries").usedIn.map((u) => `${u.route}#${u.element}`);
+  for (const k of ["comparison/overview#start-chart", "comparison/overview#start-average"]) assert.ok(old.includes(k), k);
+});
+
+test("base case page: element keys registered under the new route, each claimed only by the sources it shows", () => {
+  assert.equal(ELEMENTS["comparison/adjust"], undefined);
+  assert.deepEqual(Object.keys(ELEMENTS["comparison/base"]), ["keep-rate", "chart", "world-keep-rate", "world-chart"]);
+  const claim = (route, el) => D.sources.filter((s) => s.usedIn.some((u) => u.route === route && u.element === el)).map((s) => s.key).sort();
+  assert.deepEqual(claim("comparison/base", "keep-rate"), ["japan_sales_2024_2025"]);
+  assert.deepEqual(claim("comparison/base", "chart"), ["japan_sales_2024_2025"]);
+  assert.deepEqual(claim("comparison/base", "world-keep-rate"), ["deliveries"]);
+  assert.deepEqual(claim("comparison/base", "world-chart"), ["deliveries"]);
+  // the worldwide deliveries feed only the supporting evidence; the high case only the German table
+  assert.deepEqual(D.sources.find((s) => s.key === "deliveries").usedIn.map((u) => `${u.route}#${u.element}`),
+    ["comparison/base#world-keep-rate", "comparison/base#world-chart"]);
+  assert.deepEqual(claim("comparison/high", "keep-rate"), ["kba_fz10"]);
+  // the range and the results: the three cases (and the starting number), never the reference case
+  assert.deepEqual(claim("comparison/overview", "keep-range"), ["japan_sales_2024_2025", "kba_fz10", "press_abarth", "press_dodge_sales"]);
+  for (const [r, el] of [["comparison/overview", "result"], ["overview", "cmp-result"], ["overview", "range-chart"]]) {
+    const c = claim(r, el);
+    for (const k of ["japan_sales_2024_2025", "kba_fz10", "press_abarth", "japan_deliveries"]) assert.ok(c.includes(k), `${r}#${el} ${k}`);
+    assert.ok(!c.includes("deliveries"), `${r}#${el}`);
+  }
+  // no used_in or limit points at the old route
+  for (const s of D.sources) assert.ok(!s.usedIn.some((u) => u.route === "comparison/adjust"), s.key);
+  for (const r of D.limits) assert.ok(!r.where.some((u) => u.route === "comparison/adjust"), r.title);
+});
+
+test("help texts of the starting number, the base case and the supporting evidence come from the data", () => {
+  const h = helpTexts(D);
+  assert.match(h.start, /^The average of the yearly sales in 2017 to 2020 and 2024\./);
+  assert.match(h.start, /2016 is shown in grey but left out: it includes the older type\./);
+  assert.match(h.start, /2025 is shown in grey but left out: .*probably/);
+  assert.match(h.start, /2021 to 2023 are not known, so the chart leaves them empty\./);
+  assert.equal(h.japan_keep, undefined);
+  assert.match(h.base, /^Electric sales in 2025 ÷ petrol sales in 2024, the last year with no electric sales/);
+  assert.match(h.base, /still on sale in 2025: 1,518 sold/);
+  assert.match(h.base, /only case measured in Japan, so it is the middle of the estimate/);
+  assert.match(h.base, /pushes the rate up, as in the high case \(Macan, Germany\)/);
+  assert.match(h.base, /pushes it down, as in the low case \(Abarth, Europe\)/);
+  assert.match(h.base, /We cannot say which wins\.$/);
+  assert.match(h.reference, /^Supporting evidence only, never in the range\. Worldwide, with petrol also still on sale, 52% was kept; in Japan, 51%\./);
+  assert.match(h.som, /base case/);
+  for (const t of [h.base, h.reference, h.som]) assert.doesNotMatch(t, /adjust/i);
 });
 
 // ------------------------------------------------------------------ Reset all and Reset

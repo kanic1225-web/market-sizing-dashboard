@@ -75,10 +75,24 @@ test("provenance: cars a year, the comparison result, assumptions, single source
   assert.ok(cars.assumptions.some((a) => a.key === "years" && /our assumption/.test(a.text)));
   const cmp = resolveProv("el:comparison/overview#result", D);
   assert.equal(cmp.heading, "Worked out from");
-  const caseSrc = D.comparison.cases.filter((c) => c.role === "low" || c.role === "high").map((c) => c.source);
+  const caseSrc = D.comparison.cases.filter((c) => ["low", "base", "high"].includes(c.role)).map((c) => c.source);
+  assert.deepEqual(set(caseSrc), set(["press_abarth", "japan_sales_2024_2025", "kba_fz10"]));
   for (const k of caseSrc) assert.ok(cmp.sources.some((s) => s.key === k), k);
   assert.ok(cmp.sources.some((s) => s.key === E.startingNumber(D).rows[1].source));
   assert.deepEqual(set(comparisonInputs(D)), set(cmp.sources.map((s) => s.key)));
+  // the three cases and the starting number, nothing else: the reference (worldwide) and warning
+  // cases never feed the result
+  assert.deepEqual(set(comparisonInputs(D)), set(["press_abarth", "japan_sales_2024_2025", "kba_fz10", "japan_deliveries"]));
+  for (const k of ["deliveries", "press_dodge_sales"]) assert.ok(!comparisonInputs(D).includes(k), k);
+  // the SOM figures on the Overview resolve the same way (base and range)
+  assert.deepEqual(set(resolveProv("som", D).sources.map((s) => s.key)), set(comparisonInputs(D)));
+  // the base case page: the figures in Japan resolve to the sales in Japan, the supporting evidence to the worldwide deliveries
+  assert.deepEqual(resolveProv("el:comparison/base#keep-rate", D).sources.map((s) => s.key), ["japan_sales_2024_2025"]);
+  assert.deepEqual(resolveProv("el:comparison/base#chart", D).sources.map((s) => s.key), ["japan_sales_2024_2025"]);
+  assert.deepEqual(resolveProv("el:comparison/base#world-keep-rate", D).sources.map((s) => s.key), ["deliveries"]);
+  assert.deepEqual(resolveProv("el:comparison/base#world-chart", D).sources.map((s) => s.key), ["deliveries"]);
+  // the high case depends on the German table only
+  assert.deepEqual(resolveProv("el:comparison/high#keep-rate", D).sources.map((s) => s.key), ["kba_fz10"]);
   assert.equal(resolveProv("as:years", D).heading, "Our assumption");
   assert.equal(resolveProv("el:top-down/parking#filter-car", D).heading, "Example value");
   const one = resolveProv(`src:${D.stepFigures[0].source}`, D);
