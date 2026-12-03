@@ -51,8 +51,8 @@ test("provenance: a funnel value lists exactly the sources of the steps up to it
   assert.deepEqual(end.assumptions.map((a) => a.key).sort(), ["car", "flat_spaces", "houses_pass"]);
   // a later step's sources are not in an earlier value
   const atCharging = resolveProv("funnel:apt_charging", D).sources.map((s) => s.key);
-  for (const k of stepSrc("two_cars").filter((k) => !atCharging.includes(k))) assert.ok(!atCharging.includes(k));
-  assert.ok(!atCharging.includes("jama_market_trends_2025"));
+  for (const k of stepSrc("has_car").filter((k) => !atCharging.includes(k))) assert.ok(!atCharging.includes(k));
+  for (const k of ["jama_market_trends_2025", "consumer_confidence_2026"]) assert.ok(!atCharging.includes(k), k);
 });
 
 test("provenance: switching a step off removes its sources from the values after it", () => {
@@ -61,8 +61,10 @@ test("provenance: switching a step off removes its sources from the values after
   assert.ok(on.sources.includes("tokyo_chargers"));
   assert.ok(!off.sources.includes("tokyo_chargers"));            // only the charging step uses it
   assert.ok(off.sources.includes("plateau"));                     // still used by the parking fit step
-  const noTwo = resolveProv("el:top-down/overview#result", D, { steps: { two_cars: false } });
-  assert.ok(!noTwo.sources.some((s) => s.key === "jama_market_trends_2025"));
+  const noCar = resolveProv("el:top-down/overview#result", D, { steps: { has_car: false } });
+  for (const k of ["jama_market_trends_2025", "consumer_confidence_2026", "family_income_survey_2014"]) {
+    assert.ok(!noCar.sources.some((s) => s.key === k), k);
+  }
   const noHouse = funnelInputs(D, "end", { houses_pass: false });
   assert.ok(!noHouse.assumptions.includes("houses_pass"));
 });
@@ -83,5 +85,5 @@ test("provenance: cars a year, the comparison result, assumptions, single source
   assert.equal(one.heading, "Source");
   assert.equal(one.sources.length, 1);
   assert.equal(resolveProv("src:nope", D), null);
-  assert.equal(derivedSpec("top-down/two-cars", "after", D), "funnel:two_cars");
+  assert.equal(derivedSpec("top-down/has-car", "after", D), "funnel:has_car");
 });

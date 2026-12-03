@@ -138,7 +138,9 @@ class TestOutputs(unittest.TestCase):
         self.assertEqual((s["houses_pass_share"], s["flat_spaces_pass_share"]), (1.0, 1.0))
         self.assertEqual(s["income_alpha_above_top"], 2.8354637077730165)
         self.assertEqual(s["default_income_yen"], 20_000_000)
-        self.assertEqual(s["default_age_groups"].split("|"), YOUNG)
+        # all six age groups by default: the top-down number is an upper limit
+        self.assertEqual(s["default_age_groups"].split("|"), b.AGE_GROUPS)
+        self.assertEqual(len(b.AGE_GROUPS), 6)
         self.assertEqual((s["default_charger_distance_m"], s["default_count_dealers"]), (500, True))
         self.assertEqual(s["default_parking_rule"], "any")
         self.assertEqual([s[f"default_car_{k}"] for k in
@@ -146,9 +148,10 @@ class TestOutputs(unittest.TestCase):
                          [1750, 1800, 4400, 1300])
         self.assertNotEqual(s["default_car_weight_kg"], 1800)
         self.assertNotIn("comparison_months_counted", s)
-        self.assertEqual(s["years_buyer_keeps_car"], 7.2)
+        self.assertEqual(s["years_buyer_keeps_car"], 5)
         note = {r["key"]: r["note"] for r in self.tabs["settings"]}["years_buyer_keeps_car"]
         self.assertIn("assumption", note)
+        self.assertIn("households that own one", note)
         for k in ("japan_keep_rate", "supply_cap_per_year"):
             self.assertIsNone(s[k], k)
         # the starting number of the comparison: worked out in the build, not typed
@@ -177,15 +180,20 @@ class TestOutputs(unittest.TestCase):
 
     def test_steps(self):
         s = {r["key"]: r for r in self.tabs["steps"]}
-        self.assertEqual((s["two_cars"]["rate"], s["two_cars"]["low"], s["two_cars"]["high"]),
-                         (0.369, 0.094, 0.408))
-        self.assertEqual(s["two_cars"]["label"], "Keeps two or more cars")
-        self.assertEqual(s["two_cars"]["menu_label"], "Two or more cars")
+        self.assertEqual((s["has_car"]["rate"], s["has_car"]["low"], s["has_car"]["high"]),
+                         (0.769, None, 0.967))
+        self.assertEqual(s["has_car"]["label"], "Already has a car")
+        self.assertEqual(s["has_car"]["menu_label"], "Already has a car")
+        self.assertIsNone(s["has_car"]["strict"])
         # the electric step was removed: whether buyers accept an electric car is what the
         # comparison method measures
-        # the car-ownership step was replaced by the two-car step
-        self.assertEqual(list(s), ["two_cars"])
-        self.assertTrue(s["two_cars"]["help"].startswith("Share of households that keep two or more cars."))
+        # the two-car step was replaced by the has-a-car step (key has_car, not the older
+        # removed owns_car)
+        self.assertEqual(list(s), ["has_car"])
+        self.assertTrue(s["has_car"]["help"].startswith("Share of households that already have a car."))
+        self.assertIn("76.9%", s["has_car"]["source"])
+        self.assertIn("87.6%", s["has_car"]["source"])
+        self.assertIn("2014", s["has_car"]["note"])
         self.assertTrue(all(r["status"] == "data" for r in s.values()))
 
     def test_comparison(self):
@@ -218,12 +226,12 @@ class TestOutputs(unittest.TestCase):
     def test_step_figures(self):
         rows = self.tabs["step_figures"]
         self.assertEqual(b.COLUMNS["step_figures"], ["step", "label", "value", "population", "year", "source"])
-        two = [(r["value"], str(r["year"]), r["source"]) for r in rows if r["step"] == "two_cars"]
-        J, F = "jama_market_trends_2025", "family_income_survey_2014"
-        self.assertEqual(two, [(0.369, "Fiscal 2025", J), (0.435, "Fiscal 2025", J),
-                               (0.305, "Fiscal 2025", J), (0.094, "Fiscal 2025", J),
-                               (0.408, "2014", F), (0.041, "2014", F)])
-        self.assertEqual({r["step"] for r in rows}, {"two_cars"})
+        car = [(r["value"], str(r["year"]), r["source"]) for r in rows if r["step"] == "has_car"]
+        J, F, C = "jama_market_trends_2025", "family_income_survey_2014", "consumer_confidence_2026"
+        self.assertEqual(car, [(0.876, "2014", F), (0.854, "2014", F), (0.88, "2014", F),
+                               (0.914, "2014", F), (0.728, "2014", F), (0.967, "2014", F),
+                               (0.769, "March 2026", C), (0.416, "Fiscal 2025", J)])
+        self.assertEqual({r["step"] for r in rows}, {"has_car"})
         keys = {s["key"] for s in self.tabs["sources"]}
         self.assertTrue(all(r["source"] in keys for r in rows))
         self.assertIn("step_figures", b.OPTIONAL_TABS)
@@ -240,10 +248,22 @@ class TestOutputs(unittest.TestCase):
             else:
                 self.assertTrue(str(s["url"]).startswith("https://"), s["key"])
         urls = {s["key"]: s["url"] for s in self.tabs["sources"]}
-        # regional table 25 of the 2014 survey (cars per household, Japan and Tokyo's wards)
+        # table 41 of the 2014 survey (car ownership by yearly income)
         self.assertEqual(urls["family_income_survey_2014"],
-                         "https://www.e-stat.go.jp/stat-search/files?stat_infid=000030780037")
-        self.assertNotIn("consumer_confidence_2026", urls)   # used nowhere any more
+                         "https://www.e-stat.go.jp/stat-search/files?stat_infid=000030780035")
+        self.assertEqual(urls["consumer_confidence_2026"],
+                         "https://www.e-stat.go.jp/stat-search/files?stat_infid=000040443725")
+        used_for = {s["key"]: s["used_for"] for s in self.tabs["sources"]}
+        # the newest survey gives the start value; the 2014 survey the high value and references
+        self.assertIn("start value", used_for["consumer_confidence_2026"])
+        self.assertIn("high value", used_for["family_income_survey_2014"])
+        self.assertNotIn("start", used_for["family_income_survey_2014"])
+        keys = [s["key"] for s in self.tabs["sources"]]
+        self.assertEqual(keys.index("consumer_confidence_2026"), keys.index("family_income_survey_2014") + 1)
+        for s in self.tabs["sources"]:
+            if s["key"] in ("family_income_survey_2014", "consumer_confidence_2026", "jama_market_trends_2025"):
+                self.assertIn("top-down/has-car#figures", s["used_in"], s["key"])
+                self.assertIn("top-down/overview#step-has_car", s["used_in"], s["key"])
         self.assertEqual(urls["jama_market_trends_2025"],
                          "https://www.jama.or.jp/release/docs/release/2026/20260414_2025PassengerCars.pdf.pdf")
 
@@ -271,14 +291,34 @@ class TestOutputs(unittest.TestCase):
         self.assertEqual(len(rows), 21)
         td = by["top-down"]
         self.assertEqual((td[1]["effect"], td[10]["title"], td[11]["title"]),
-                         ("either", "'Two or more cars' is not the same as room for one more",
-                          "The two-car figure is for a lower income level"))
-        self.assertIn("top-down/two-cars#figures", td[10]["where"])
+                         ("either", "'Already has a car' is not the same as room for a second car",
+                          "The car ownership figure covers all of Japan and a wider income group"))
+        self.assertIn("top-down/has-car#figures", td[10]["where"])
+        self.assertIn("76.9%", td[11]["text"])
+        self.assertIn("87.6%", td[11]["text"])
+        self.assertEqual((td[10]["effect"], td[11]["effect"], td[11]["where"]),
+                         ("either", "either", "top-down/has-car#figures"))
+        self.assertIn("top-down/overview#step-has_car", td[1]["where"])
+        self.assertEqual([r["order"] for r in td], list(range(1, 13)))
         self.assertTrue(all(r["effect"] in ("too_high", "too_low", "either") for r in rows))
         self.assertEqual([r["order"] for r in by["comparison"]], list(range(1, 10)))
         self.assertEqual(by["comparison"][2]["title"], "The starting number is old")
         self.assertEqual(by["comparison"][8]["title"], "Japan buys more sports cars than most countries")
+        self.assertEqual(by["top-down"][2]["title"], "The years a buyer keeps a car is our own assumption")
         self.assertIn("{years_buyer_keeps_car}", by["top-down"][2]["text"])
+        self.assertIn("our own assumption, not a survey figure", by["top-down"][2]["text"])
+        # the funnel: cars a year into households that own one
+        self.assertIn("households that own one", by["top-down"][2]["text"])
+        self.assertEqual(by["top-down"][2]["effect"], "either")
+        self.assertEqual(by["top-down"][2]["where"], "overview#range-chart; overview#filter-years")
+        # no limit still speaks of the old one-line overview
+        self.assertFalse(any("one line" in r["text"] or "divide by the years" in r["text"] for r in rows))
+        # the age row matches the all-ages default; its share is checked against the data
+        age = next(r for r in td if r["title"] == "The age filter is our choice")
+        self.assertIn("By default all ages are counted", age["text"])
+        share = self._count(20_000_000, YOUNG) / self._count(20_000_000, b.AGE_GROUPS)
+        self.assertIn(f"only {round(share * 100)}% of", age["text"])
+        self.assertEqual(round(share * 100), 14)
         for r in rows:
             for part in (r["where"] or "").split(";"):
                 if part.strip():
@@ -350,10 +390,13 @@ class TestPublicSafety(unittest.TestCase):
                 self.assertFalse(w in text, f"{w!r} in {p}")
 
     # Texts that must not come back to the public page: the removed header subtitle, the
-    # removed electric step and its old result, and the old months window.
+    # removed electric step and its old result, the old months window, the old car-ownership
+    # step and the two-car step. (The consumer confidence survey is a source again: the low
+    # value of the has-a-car step.)
     GONE = ["an electric two-seat sports car in japan", "open to electric", "open to an electric",
             "open_to_ev", "open-to-ev", "11,700", "11690", "24 months",
-            "owns a car", "owns_car", "owns-car", "consumer confidence"]
+            "owns a car", "owns_car", "owns-car",
+            "two_cars", "two-cars", "two or more cars", "two-car"]
 
     def test_removed_texts_stay_gone(self):
         site = ROOT / "topdown" / "site"

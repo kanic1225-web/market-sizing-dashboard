@@ -9,7 +9,9 @@ import { fileURLToPath } from "node:url";
 import * as E from "../../../topdown/site/dist/js/engine.js";
 import { NAV, PAGES, ELEMENTS, PANEL_ELEMENTS, STEP_PAGES, targetLabel, methodOf, registerSteps, targetExists, stepRoute } from "../../../topdown/site/dist/js/registry.js";
 import { ageWords, ageStepWords, affordWords, fmtMillion, parseCount, fmtHH, fmtInt, fmtPct, fmtRate, fmtM, fmtDist, stepChange, niceTicks } from "../../../topdown/site/dist/js/format.js";
-import { defaultState, stateToHash, applyHash, funnelFilters, comparisonInputs, sharedParams } from "../../../topdown/site/dist/js/state.js";
+import { defaultState, stateToHash, applyHash, funnelFilters, comparisonInputs, sharedParams, resetAllState } from "../../../topdown/site/dist/js/state.js";
+import { resetPage, panelGroups } from "../../../topdown/site/dist/js/filters.js";
+import { helpTexts } from "../../../topdown/site/dist/js/help.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const DIST = path.join(ROOT, "topdown/site/dist");
@@ -18,16 +20,18 @@ const D = E.dataFromTabs(SNAP);
 registerSteps(D);          // the rate steps' pages and elements, as app.js does once the data is in
 
 test("step_figures: optional tab, read in tab order", () => {
-  const two = E.stepFigures(D, "two_cars");
-  assert.deepEqual(two.map((r) => r.value), [0.369, 0.435, 0.305, 0.094, 0.408, 0.041]);
-  assert.equal(two[4].year, "2014");
-  // the step's start, low and high values are reference figures of its own chart
-  for (const k of ["rate", "low", "high"]) assert.ok(two.some((r) => r.value === D.stepRates.two_cars[k]), k);
+  const car = E.stepFigures(D, "has_car");
+  assert.deepEqual(car.map((r) => r.value), [0.876, 0.854, 0.88, 0.914, 0.728, 0.967, 0.769, 0.416]);
+  assert.deepEqual(car.map((r) => String(r.year)), ["2014", "2014", "2014", "2014", "2014", "2014", "March 2026", "Fiscal 2025"]);
+  // the step's start and high values are reference figures of its own chart; it has no low value
+  assert.equal(D.stepRates.has_car.low, null);
+  for (const k of ["rate", "high"]) assert.ok(car.some((r) => r.value === D.stepRates.has_car[k]), k);
   assert.deepEqual(E.stepFigures(D, "owns_car"), []);
   assert.deepEqual(E.stepFigures(D, "open_to_ev"), []);
+  assert.deepEqual(E.stepFigures(D, "two_cars"), []);
   const without = { ...SNAP.tabs }; delete without.step_figures;
   assert.deepEqual(E.dataFromTabs({ tabs: without }).stepFigures, []);
-  const bad = { ...SNAP.tabs, step_figures: [{ step: "two_cars", label: "x" }] };
+  const bad = { ...SNAP.tabs, step_figures: [{ step: "has_car", label: "x" }] };
   assert.throws(() => E.dataFromTabs({ tabs: bad }), /step_figures has no column value/);
 });
 
@@ -80,12 +84,13 @@ test("registry elements are rendered by the page code (data-el)", () => {
 test("registry: menu, labels and methods", () => {
   assert.deepEqual(NAV.map((n) => n.title), ["Overview", "Top-down", "Bottom-up", "Comparison", "Sources"]);
   assert.deepEqual(NAV[1].children.map((c) => c.title),
-    ["Overview", "Income", "Parking", "Charging", "Two or more cars", "Limits"]);
+    ["Overview", "Income", "Parking", "Charging", "Already has a car", "Limits"]);
   assert.deepEqual(NAV[3].children.map((c) => c.title),
     ["Overview", "High case", "Low case", "Japan adjustment", "Warning case", "After launch", "Limits"]);
-  assert.equal(stepRoute("two_cars"), "top-down/two-cars");
+  assert.equal(stepRoute("has_car"), "top-down/has-car");
   assert.ok(!PAGES.some((p) => p.route === "top-down/owns-car"));
-  assert.equal(PAGES.find((p) => p.route === "top-down/two-cars").title, "Two or more cars");
+  assert.ok(!PAGES.some((p) => p.route === "top-down/two-cars"));
+  assert.equal(PAGES.find((p) => p.route === "top-down/has-car").title, "Already has a car");
   assert.ok(!PAGES.some((p) => p.route === "top-down/open-to-ev"));
   // registering again (new data) does not add the pages twice
   registerSteps(D);
@@ -133,30 +138,32 @@ test("state: defaults from the data; the address round-trips the shared filters"
   const s = defaultState(D);
   assert.equal(stateToHash(s, D), "#/overview");
   const f = E.computeFunnel(D, funnelFilters(s));
-  assert.equal(E.roundTo100(f.result.households), 15_000);
+  assert.equal(E.roundTo100(f.result.households), 250_100);
+  assert.deepEqual(s.td.ages, D.ages);                 // all six age groups by default
   const t = structuredClone(s);
   t.route = "top-down/income";
   t.td.incomeYen = 23_500_000;
-  t.td.ages = [...D.ages];
+  t.td.ages = ["under 25", "25 to 34", "35 to 44"];   // not the default: goes into the address
   t.td.parkingRule = "every";
   t.td.chargerDistanceM = 1000;
   t.td.countDealers = false;
-  t.td.rates.two_cars = 0.094;
+  t.td.rates.has_car = 0.876;
   t.td.steps.apt_charging = false;
   t.yearsKept = 9.5;
   const h = stateToHash(t, D, { hl: "histogram" });
   assert.ok(h.includes("yk=9.5"), h);
   assert.ok(!h.includes("months"), h);
+  assert.ok(h.includes("ages="), h);
   const back = applyHash(h, D, defaultState(D));
   assert.equal(back.route, "top-down/income");
   assert.equal(back.hl, "histogram");
   assert.deepEqual(back.td, t.td);
   assert.equal(back.yearsKept, 9.5);
-  assert.equal(s.yearsKept, 7.2);
+  assert.equal(s.yearsKept, 5);
   assert.equal(back.cmp, undefined);          // no comparison inputs in the state any more
-  // all six age groups ticked changes the result as computeFunnel says
-  const all = E.computeFunnel(D, funnelFilters({ ...s, td: { ...s.td, ages: [...D.ages] } }));
-  assert.notEqual(E.roundTo100(all.result.households), 15_000);
+  // ticking only the three youngest groups changes the result as computeFunnel says
+  const young = E.computeFunnel(D, funnelFilters({ ...s, td: { ...s.td, ages: ["under 25", "25 to 34", "35 to 44"] } }));
+  assert.equal(E.roundTo100(young.result.households), 31_400);
 });
 
 test("state: confidential inputs never reach the address", () => {
@@ -181,20 +188,20 @@ test("state: an income line of 0 can be shared; old step keys are read", () => {
   const h = stateToHash(s, D);
   assert.ok(h.includes("inc=0"), h);
   assert.equal(applyHash(h, D, defaultState(D)).td.incomeYen, 0);
-  const old = applyHash("#/top-down/overview?off=afford,two_cars", D, defaultState(D));
+  const old = applyHash("#/top-down/overview?off=afford,has_car", D, defaultState(D));
   assert.equal(old.td.steps.income, false);
-  assert.equal(old.td.steps.two_cars, false);
+  assert.equal(old.td.steps.has_car, false);
   assert.equal(old.td.steps.afford, undefined);
 });
 
 test("state: bad address values fall back to the defaults", () => {
   const d = defaultState(D);
-  const s = applyHash("#/nope?inc=-5&dist=333&rule=x&two_cars=7&months=5&ages=9", D, d);
+  const s = applyHash("#/nope?inc=-5&dist=333&rule=x&has_car=7&months=5&ages=9", D, d);
   assert.equal(s.route, "overview");
   assert.equal(s.td.incomeYen, d.td.incomeYen);
   assert.equal(s.td.chargerDistanceM, d.td.chargerDistanceM);
   assert.equal(s.td.parkingRule, d.td.parkingRule);
-  assert.equal(s.td.rates.two_cars, d.td.rates.two_cars);
+  assert.equal(s.td.rates.has_car, d.td.rates.has_car);
   assert.equal(s.yearsKept, d.yearsKept);
   assert.deepEqual(s.td.ages, d.td.ages);
 });
@@ -202,23 +209,41 @@ test("state: bad address values fall back to the defaults", () => {
 test("state: links made before the electric step was removed still load and ignore it", () => {
   const d = defaultState(D);
   // links made before the electric step and the car-ownership step were removed
-  const s = applyHash("#/top-down/overview?ev=0.05&owns=0.8&off=open_to_ev,owns_car,apt_charging&two_cars=0.2", D, d);
+  const s = applyHash("#/top-down/overview?ev=0.05&owns=0.8&off=open_to_ev,owns_car,apt_charging&has_car=0.8", D, d);
   assert.equal(s.route, "top-down/overview");
   assert.equal(s.td.steps.apt_charging, false);
   for (const k of ["open_to_ev", "owns_car"]) {
     assert.equal(s.td.steps[k], undefined, k);
     assert.equal(s.td.rates[k], undefined, k);
   }
-  assert.equal(s.td.rates.two_cars, 0.2);
+  assert.equal(s.td.rates.has_car, 0.8);
   const h = stateToHash(s, D);
   assert.ok(!/(^|[?&])(ev|owns)=/.test(h.split("?")[1] ?? ""), h);
-  assert.ok(h.includes("two_cars=0.2"), h);
+  assert.ok(h.includes("has_car=0.8"), h);
   const plain = applyHash("#/overview?owns=0.8&off=owns_car", D, d);
   assert.equal(E.computeFunnel(D, funnelFilters(plain)).result.households, E.computeFunnel(D, funnelFilters(d)).result.households);
   // the old page addresses fall back to the overview
   assert.equal(applyHash("#/top-down/open-to-ev", D, d).route, "overview");
   assert.equal(applyHash("#/top-down/owns-car", D, d).route, "overview");
-  assert.deepEqual(sharedParams(D).filter((k) => !["inc", "ages", "rule", "dist", "dealers", "off", "yk", "hl"].includes(k)), ["two_cars"]);
+  assert.deepEqual(sharedParams(D).filter((k) => !["inc", "ages", "rule", "dist", "dealers", "off", "yk", "hl"].includes(k)), ["has_car"]);
+});
+
+test("state: links made before the two-car step was removed still load and ignore it", () => {
+  const d = defaultState(D);
+  const s = applyHash("#/top-down/overview?two_cars=0.2&off=two_cars", D, d);
+  assert.equal(s.route, "top-down/overview");
+  assert.equal(s.td.steps.two_cars, undefined);
+  assert.equal(s.td.rates.two_cars, undefined);
+  assert.deepEqual(s.td, d.td);                                   // nothing else changes
+  assert.equal(stateToHash(s, D), "#/top-down/overview");         // not written back
+  assert.equal(E.computeFunnel(D, funnelFilters(s)).result.households, E.computeFunnel(D, funnelFilters(d)).result.households);
+  // mixed with a current value: the old parts are dropped, the rest is read
+  const m = applyHash("#/top-down/overview?two_cars=0.2&off=two_cars,apt_charging&has_car=0.8", D, d);
+  assert.equal(m.td.steps.apt_charging, false);
+  assert.equal(m.td.rates.has_car, 0.8);
+  assert.ok(!/two_cars/.test(stateToHash(m, D)));
+  // the old page address falls back to the overview
+  assert.equal(applyHash("#/top-down/two-cars", D, d).route, "overview");
 });
 
 test("limits: every See it target exists; no limits page for Bottom-up", () => {
@@ -247,4 +272,97 @@ test("the starting number's elements are registered and claimed by the new sourc
   const t = src.usedIn.map((u) => `${u.route}#${u.element}`);
   for (const k of ["comparison/overview#start-chart", "comparison/overview#start-average", "comparison/overview#result",
     "overview#range-chart", "overview#cmp-result"]) assert.ok(t.includes(k), k);
+});
+
+// ------------------------------------------------------------------ Reset all and Reset
+
+/** A state with filters changed on several pages (a step off, a step rate, years kept, the
+ *  car, age groups, and more), as a viewer would leave it. */
+function changedState() {
+  const t = structuredClone(defaultState(D));
+  t.route = "top-down/parking";
+  t.hl = "lot-fail";
+  t.td.incomeYen = 30_000_000;
+  t.td.ages = ["25 to 34", "35 to 44"];
+  t.td.car = { weightKg: 2100, widthMm: 1950, lengthMm: 4700, heightMm: 1250 };
+  t.td.parkingRule = "every_size";
+  t.td.lotAreas = ["Osaka"];
+  t.td.lotBuildings = ["housing", "not_housing"];
+  t.td.chargerDistanceM = 1000;
+  t.td.countDealers = false;
+  t.td.steps.apt_charging = false;
+  t.td.steps.has_car = false;
+  for (const k of Object.keys(t.td.rates)) t.td.rates[k] = 0.5;
+  t.yearsKept = 9.5;
+  return t;
+}
+
+test("reset all: every filter on every page back to the defaults; the page stays", () => {
+  const t = changedState();
+  const h0 = stateToHash(t, D);
+  for (const k of ["inc=", "ages=", "rule=", "dist=", "dealers=", "off=", "yk=", "has_car="]) assert.ok(h0.includes(k), k);
+  const r = resetAllState(t, D);
+  assert.deepEqual(r, { ...defaultState(D), route: "top-down/parking", hl: null });
+  assert.deepEqual(r.td.car, defaultState(D).td.car);              // memory-only values too
+  assert.deepEqual(r.td.ages, D.ages);
+  assert.equal(r.yearsKept, 5);
+  assert.equal(stateToHash(r, D), "#/top-down/parking");            // no filter parts left
+  // the input is not changed; resetting a default state changes nothing
+  assert.equal(t.yearsKept, 9.5);
+  const d = { ...defaultState(D), route: "sources" };
+  assert.deepEqual(resetAllState(d, D), d);
+  // the funnel is the default one again
+  assert.equal(E.computeFunnel(D, funnelFilters(r)).result.households, E.computeFunnel(D, funnelFilters(defaultState(D))).result.households);
+});
+
+test("reset (panel): only the filters shown on this page", () => {
+  const d = defaultState(D);
+  // Top-down > Parking: car and rule only
+  let s = changedState();
+  resetPage(s, D, "top-down/parking");
+  assert.deepEqual(s.td.car, d.td.car);
+  assert.equal(s.td.parkingRule, d.td.parkingRule);
+  assert.equal(s.td.incomeYen, 30_000_000);
+  assert.deepEqual(s.td.ages, ["25 to 34", "35 to 44"]);
+  assert.equal(s.td.chargerDistanceM, 1000);
+  assert.equal(s.td.steps.apt_charging, false);
+  assert.equal(s.td.rates.has_car, 0.5);
+  assert.equal(s.yearsKept, 9.5);
+  // Top-down > Overview: every Top-down filter and every step switch, not the years kept
+  s = changedState();
+  resetPage(s, D, "top-down/overview");
+  assert.deepEqual(s.td, { ...d.td, lotAreas: ["Osaka"], lotBuildings: ["housing", "not_housing"] });
+  assert.equal(s.yearsKept, 9.5);
+  // a step's page: that step's rate only
+  s = changedState();
+  resetPage(s, D, "top-down/has-car");
+  assert.equal(s.td.rates.has_car, d.td.rates.has_car);
+  assert.equal(s.td.steps.has_car, false);
+  assert.equal(s.td.incomeYen, 30_000_000);
+  // the main Overview: years kept only
+  s = changedState();
+  resetPage(s, D, "overview");
+  assert.equal(s.yearsKept, d.yearsKept);
+  assert.equal(s.td.incomeYen, 30_000_000);
+  // pages with no panel change nothing
+  s = changedState();
+  resetPage(s, D, "sources");
+  assert.deepEqual(s, changedState());
+  assert.deepEqual(panelGroups("sources"), []);
+});
+
+test("reset buttons: help texts and markup", () => {
+  const h = helpTexts(D);
+  assert.equal(h.reset_everything, "Puts every filter on every page back to its standard value.");
+  for (const k of ["reset", "reset_all"]) assert.match(h[k], /only the filters shown on this page/, k);
+  const html = fs.readFileSync(path.join(DIST, "index.html"), "utf8");
+  const btns = html.match(/<button[^>]*data-reset-all[^>]*>/g) ?? [];
+  assert.equal(btns.length, 2);                                       // sidebar head and top bar
+  for (const b of btns) {
+    assert.match(b, /type="button"/);
+    assert.match(b, /aria-label="Reset all filters"/);
+    assert.match(b, /data-tip="reset_everything"/);
+  }
+  assert.match(html, /id="reset-all-status" role="status" aria-live="polite"/);
+  assert.match(html, /<button type="button" class="textbtn" id="reset">Reset<\/button>/);   // the panel's Reset is unchanged
 });

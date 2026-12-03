@@ -9,8 +9,8 @@ It shows three methods side by side and lets you change the filters.
 
 | Section | What it shows |
 |---|---|
-| Overview | The results of all methods on one line, in cars a year |
-| Top-down | A funnel from all households in Japan down to those that could buy and keep the car: age, income, parking, charging, a second car |
+| Overview | Three nested circles, in households: those that could buy (TAM), those we target (SAM) and those expected to buy (SOM) |
+| Top-down | A funnel from all households in Japan down to those that could buy and keep the car: age, income, parking, charging, already has a car |
 | Bottom-up | Not done yet |
 | Comparison | What happened to sales when other petrol cars were replaced by electric ones |
 | Sources | Where every number comes from, its terms of use, and links to the place it is used |

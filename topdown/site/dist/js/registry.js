@@ -4,24 +4,25 @@
 // page. The sources tab's used_in column points at "route#key" targets listed here; the
 // tests check both directions (every target exists, every element is claimed by a source).
 //
-// The rate steps of the funnel (the steps tab: "Keeps two or more cars", ...) are not written here: each
+// The rate steps of the funnel (the steps tab: "Already has a car", ...) are not written here: each
 // row gets its page, its step-table row and its filter from registerSteps(data), called once
 // the data is loaded. Renaming a step or adding one is a change of the steps tab only.
 import { rateStepKeys, stepFigures } from "./engine.js";
 
+// words: extra search words of a page (the market circles' level names and tags)
 export const NAV = [
-  { route: "overview", title: "Overview" },
+  { route: "overview", title: "Overview", words: "market circles funnel levels could buy we target expected to buy" },
   { group: "top-down", title: "Top-down", children: [
-    { route: "top-down/overview", title: "Overview" },
+    { route: "top-down/overview", title: "Overview", words: "could buy TAM" },
     { route: "top-down/income", title: "Income" },
     { route: "top-down/parking", title: "Parking" },
     { route: "top-down/charging", title: "Charging" },
     // the rate steps' pages go here (registerSteps)
     { route: "top-down/limits", title: "Limits", limits: true },
   ] },
-  { group: "bottom-up", title: "Bottom-up", route: "bottom-up", children: [] },
+  { group: "bottom-up", title: "Bottom-up", route: "bottom-up", words: "who we target SAM target customer profiles", children: [] },
   { group: "comparison", title: "Comparison", children: [
-    { route: "comparison/overview", title: "Overview" },
+    { route: "comparison/overview", title: "Overview", words: "expected to buy SOM" },
     { route: "comparison/high", title: "High case", caseRole: "high" },
     { route: "comparison/low", title: "Low case", caseRole: "low" },
     { route: "comparison/adjust", title: "Japan adjustment", caseRole: "adjust" },
@@ -32,13 +33,13 @@ export const NAV = [
   { route: "sources", title: "Sources" },
 ];
 
-/** Flat list of pages: [{ route, title, group, groupTitle, caseRole, step }]. */
+/** Flat list of pages: [{ route, title, group, groupTitle, caseRole, step, words }]. */
 export const PAGES = [];
 function buildPages() {
   PAGES.length = 0;
   for (const n of NAV) {
-    if (!n.group) { PAGES.push({ route: n.route, title: n.title, group: null, groupTitle: null }); continue; }
-    if (n.route) PAGES.push({ route: n.route, title: n.title, group: n.group, groupTitle: n.title });
+    if (!n.group) { PAGES.push({ route: n.route, title: n.title, group: null, groupTitle: null, words: n.words }); continue; }
+    if (n.route) PAGES.push({ route: n.route, title: n.title, group: n.group, groupTitle: n.title, words: n.words });
     for (const c of n.children) PAGES.push({ ...c, group: n.group, groupTitle: n.title });
   }
 }
@@ -49,9 +50,9 @@ export const DEFAULT_ROUTE = "overview";
 /** Data-driven elements per page: key -> short label (used in the Sources page links). */
 export const ELEMENTS = {
   "overview": {
-    "range-chart": "cars a year, all methods on one line",
-    "td-result": "top-down result",
-    "cmp-result": "comparison result",
+    "range-chart": "market circles",
+    "td-result": "could buy (TAM), top-down",
+    "cmp-result": "expected to buy (SOM), comparison",
   },
   "top-down/overview": {
     "result": "result",
@@ -123,7 +124,7 @@ export const ASSUMPTION_ELEMENTS = {
   "top-down/parking": { "filter-car": "car weight and size filter" },
 };
 
-/** The page of a rate step: two_cars -> "top-down/two-cars" (build_data.py uses the same rule). */
+/** The page of a rate step: has_car -> "top-down/has-car" (build_data.py uses the same rule). */
 export const stepSlug = (key) => key.replace(/_/g, "-");
 export const stepRoute = (key) => `top-down/${stepSlug(key)}`;
 

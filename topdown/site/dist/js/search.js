@@ -27,7 +27,8 @@ export function placeOf(route) {
 const cap = (t) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t);
 
 /**
- * Everything that can be found: [{ id, kind, title, where, text, route, element }].
+ * Everything that can be found: [{ id, kind, title, where, text, route, element, words }].
+ * words: a page's extra search words (registry NAV), weighed almost like its title.
  * element is null for a page. Call after registry.registerSteps(data).
  */
 export function buildIndex(data) {
@@ -38,7 +39,7 @@ export function buildIndex(data) {
     const step = p.step ? data.stepRates?.[p.step] : null;
     add({ kind: "page", title: p.title, where: p.group && p.groupTitle !== p.title ? p.groupTitle : "", route: p.route,
       text: [step?.label, step?.help, p.caseRole ? caseLabel(p.caseRole) : "", p.title === "Overview" && p.groupTitle ? `${p.groupTitle} overview` : ""]
-        .filter(Boolean).join(" ") });
+        .filter(Boolean).join(" "), words: p.words ?? "" });
   }
   const seen = new Set();
   for (const src of [ELEMENTS, ASSUMPTION_ELEMENTS]) {
@@ -102,6 +103,7 @@ export function search(index, query, { limit = 50 } = {}) {
       { w: words(item.title), t: normalize(item.title), k: 4 },
       { w: words(item.where), t: normalize(item.where), k: 1.5 },
       { w: words(item.text), t: normalize(item.text), k: 0.8 },
+      { w: words(item.words), t: normalize(item.words), k: 3.5 },
     ];
     let score = 0, ok = true;
     for (const tok of tokens) {

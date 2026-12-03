@@ -20,57 +20,73 @@ const clone = () => JSON.parse(SNAP_TEXT);
 
 // ------------------------------------------------------------------ overview
 
-test("overview: computeOverview carries the range chart in cars a year", () => {
-  const o = E.computeOverview(D);
-  assert.equal(o.range.unit, "cars a year");
-  assert.equal(o.range.yearsBuyerKeepsCar, 7.2);
-  const [td, cm, bu] = o.range.lanes;
-  assert.deepEqual([td.key, cm.key, bu.key], ["top_down", "comparison", "bottom_up"]);
-  // 15,046.4 households / 7.2 years = about 2,090 cars a year
-  close(td.households.value, 15_046.38, 0.01);
-  assert.equal(Math.round(td.value), 2_090);
-  // top-down is one value on the line: no low-to-high range
-  assert.equal("low" in td, false);
-  assert.equal("high" in td, false);
-  // the headline of each method in its own unit is still there
-  assert.equal(o.methods[0].unit, "households");
-  close(o.methods[0].value, td.households.value);
+test("overview: computeMarketLevels gives the funnel in households, cars a year second", () => {
+  const m = E.computeMarketLevels(D);
+  assert.equal(m.unit, "households");
+  assert.equal(m.yearsBuyerKeepsCar, 5);
+  const [tam, sam, som] = m.levels;
+  assert.deepEqual([tam.method, sam.method, som.method], ["top_down", "bottom_up", "comparison"]);
+  // 250,128.4 households / 5 years = about 50,026 cars a year
+  close(tam.households.value, 250_128.43, 0.01);
+  assert.equal(Math.round(tam.carsPerYear.value), 50_026);
+  // TAM is one value: no low-to-high range
+  assert.equal("low" in tam.households, false);
+  assert.equal("high" in tam.households, false);
   // the petrol sales are in the data: a range in cars a year; per 100 is still given
-  assert.equal(cm.status, "cars");
-  assert.equal(Math.round(cm.low), 267);
-  assert.equal(Math.round(cm.high), 1_084);
-  assert.equal(Math.round(cm.per100.low), 21);
-  assert.equal(Math.round(cm.per100.high), 86);
-  assert.equal(bu.status, "not done yet");
+  assert.equal(som.carsPerYear.status, "cars");
+  assert.equal(Math.round(som.carsPerYear.low), 267);
+  assert.equal(Math.round(som.carsPerYear.high), 1_084);
+  assert.equal(Math.round(som.carsPerYear.per100.low), 21);
+  assert.equal(Math.round(som.carsPerYear.per100.high), 86);
+  assert.equal(som.carsPerYear.petrolSalesPerYear, 1263.25);
+  // ... and x 5 years in households: about 1,300 to 5,400
+  assert.equal(Math.round(som.households.low), 1_337);
+  assert.equal(Math.round(som.households.high), 5_422);
+  assert.equal(sam.status, "not counted yet");
+  // no rounding in the engine
+  assert.notEqual(som.households.low, Math.round(som.households.low));
 });
 
 test("overview: years from the options, from the data, or missing", () => {
-  const ten = E.computeOverview(D, { yearsBuyerKeepsCar: 10 }).range;
-  close(ten.lanes[0].value, ten.lanes[0].households.value / 10);
-  const none = E.computeOverview(D, { yearsBuyerKeepsCar: null }).range;
-  assert.equal(none.lanes[0].status, "needs_years");
-  assert.equal(none.lanes[0].value, null);
+  const ten = E.computeMarketLevels(D, { yearsBuyerKeepsCar: 10 });
+  close(ten.levels[0].carsPerYear.value, ten.levels[0].households.value / 10);
+  close(ten.levels[2].households.low, ten.levels[2].carsPerYear.low * 10);
+  close(ten.share.high, 2 * E.computeMarketLevels(D).share.high);
+  const none = E.computeMarketLevels(D, { yearsBuyerKeepsCar: null });
+  assert.equal(none.levels[0].carsPerYear.status, "needs_years");
+  assert.equal(none.levels[0].carsPerYear.value, null);
+  assert.equal(none.levels[2].status, "needs_years");
+  assert.equal(none.levels[2].households.low, null);
   // the setting is read from the data
-  const d2 = { ...D, settings: { ...D.settings, years_buyer_keeps_car: 5 } };
-  assert.equal(E.computeOverview(d2).range.yearsBuyerKeepsCar, 5);
+  const d2 = { ...D, settings: { ...D.settings, years_buyer_keeps_car: 7.2 } };
+  assert.equal(E.computeMarketLevels(d2).yearsBuyerKeepsCar, 7.2);
   const d3 = { ...D, settings: { ...D.settings, years_buyer_keeps_car: null } };
   assert.equal(E.defaultYearsBuyerKeepsCar(d3), null);
+  assert.equal(E.computeMarketLevels(d3).levels[2].status, "needs_years");
 });
 
-test("overview: comparison lane with sales of 600 a year, and with a cap of 300", () => {
-  const t = E.computeOverview(D, { comparison: { petrolSalesPerYear: 600 } }).range.lanes[1];
-  assert.equal(t.status, "cars");
-  assert.equal(Math.round(t.low), 127);
-  assert.equal(Math.round(t.high), 515);
-  assert.equal(t.petrolSalesPerYear, 600);
-  assert.equal(t.supplyCap, null);
-  const cap = E.computeOverview(D, { comparison: { petrolSalesPerYear: 600, supplyCapPerYear: 300 } }).range.lanes[1];
-  assert.equal(cap.high, 300);
-  assert.equal(Math.round(cap.low), 127);
-  assert.deepEqual(cap.capped, { low: false, high: true });
+test("overview: SOM with sales of 600 a year, and with a cap of 300", () => {
+  const t = E.computeMarketLevels(D, { comparison: { petrolSalesPerYear: 600 } }).levels[2];
+  assert.equal(t.status, "ok");
+  assert.equal(Math.round(t.carsPerYear.low), 127);
+  assert.equal(Math.round(t.carsPerYear.high), 515);
+  assert.equal(t.carsPerYear.petrolSalesPerYear, 600);
+  assert.equal(t.carsPerYear.supplyCap, null);
+  const cap = E.computeMarketLevels(D, { comparison: { petrolSalesPerYear: 600, supplyCapPerYear: 300 } }).levels[2];
+  assert.equal(cap.carsPerYear.high, 300);
+  assert.equal(Math.round(cap.carsPerYear.low), 127);
+  assert.deepEqual(cap.carsPerYear.capped, { low: false, high: true });
+  assert.equal(cap.households.high, 300 * 5);
   // the same from the settings tab, with no argument
   const fromData = { ...D, settings: { ...D.settings, petrol_sales_per_year_japan: 600, supply_cap_per_year: 300 } };
-  assert.equal(E.computeOverview(fromData).range.lanes[1].high, 300);
+  assert.equal(E.computeMarketLevels(fromData).levels[2].carsPerYear.high, 300);
+});
+
+test("overview: the old one-line functions are gone", () => {
+  for (const k of ["computeOverview", "computeOverviewRange"]) assert.equal(k in E, false, k);
+  const misc = fs.readFileSync(path.join(DIST, "js/pages_misc.js"), "utf8");
+  const app = fs.readFileSync(path.join(DIST, "js/app.js"), "utf8");
+  for (const text of [misc, app]) assert.doesNotMatch(text, /computeOverview|oneLineNodes|c\.range\(/);
 });
 
 // ------------------------------------------------------------------ comparison: per year only

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
-<meta name="description" content="How many households in Japan could buy an expensive two-seat electric sports car? Three ways to size the market.">
+<meta name="description" content="The market in Japan for an expensive two-seat electric sports car, in households: those that could buy, those we target and those expected to buy.">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="css/topdown.css">
@@ -23,6 +23,10 @@
       <span class="brand-mark" aria-hidden="true"></span>
       <span class="brand-title">Market size</span>
     </a>
+    <button type="button" class="resetall top" id="reset-all-top" data-reset-all data-tip="reset_everything" aria-label="Reset all filters">
+      <svg class="ra-ico" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 8a5.4 5.4 0 1 0 1.7-3.9"/><path d="M4.1 1.6v2.7h2.7"/></svg>
+      <span class="ra-text" aria-hidden="true"><span class="ra-a">Reset all</span><span class="ra-b">Done</span></span>
+    </button>
     <span class="topbar-gap"></span>
     <button type="button" class="filterbtn only-drawer" id="open-filters" aria-controls="filters" aria-expanded="false">
       <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5h13M4 8h8M6.5 12.5h3" stroke="currentColor" stroke-width="1.6"/></svg>
@@ -34,6 +38,10 @@
     <div class="side-top">
     <div class="sidebar-head">
       <a class="side-brand" href="#/overview"><span class="side-mark" aria-hidden="true"></span><span class="side-title">Market size</span></a>
+      <button type="button" class="resetall" id="reset-all" data-reset-all data-tip="reset_everything" aria-label="Reset all filters">
+      <svg class="ra-ico" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 8a5.4 5.4 0 1 0 1.7-3.9"/><path d="M4.1 1.6v2.7h2.7"/></svg>
+      <span class="ra-text" aria-hidden="true"><span class="ra-a">Reset all</span><span class="ra-b">Done</span></span>
+    </button>
       <button type="button" class="side-close only-narrow" id="close-nav" aria-label="Close the menu">
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
       </button>
@@ -78,6 +86,7 @@
     <div class="filters-body" id="filters-body"></div>
   </aside>
   <div class="scrim" id="scrim" hidden></div>
+  <div class="vh" id="reset-all-status" role="status" aria-live="polite"></div>
 </div>
 <noscript><p class="noscript">This dashboard needs JavaScript.</p></noscript>
 <script type="module" src="js/app.js"></script>

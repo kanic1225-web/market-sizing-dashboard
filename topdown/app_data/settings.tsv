@@ -10,7 +10,7 @@ income_alpha_above_top	2.8354637077730165	Above 20,000,000 yen: households(X) = 
 default_income_yen	20000000	Default filter: household income at or above (yen).
 income_slider_max_yen	50000000	Income line slider: highest value (yen). The lowest is 0.
 income_slider_step_yen	500000	Income line slider: one step (yen). Every survey step is a multiple of it, so each can be picked exactly.
-default_age_groups	under 25|25 to 34|35 to 44	Default filter: age groups of the main earner that are ticked (separated by |). Groups: under 25, 25 to 34, 35 to 44, 45 to 54, 55 to 64, 65 or more.
+default_age_groups	under 25|25 to 34|35 to 44|45 to 54|55 to 64|65 or more	Default filter: age groups of the main earner that are ticked (separated by |). Default: all six groups, because age does not stop anyone from buying. Groups: under 25, 25 to 34, 35 to 44, 45 to 54, 55 to 64, 65 or more.
 default_charger_distance_m	500	Default filter: public charger within this straight-line distance (metres).
 default_count_dealers	TRUE	Default filter: count chargers at car dealers.
 default_parking_rule	any	Default filter: lot fails rule. any = Any space fails; every = Every space fails; every_size = Every space fails (weight or size).
@@ -23,4 +23,4 @@ default_car_height_mm	1300	Example value only, not a real car: height (mm).
 petrol_sales_per_year_japan	1263.25	Comparison: yearly sales in Japan of the petrol model the car replaces = average of the deliveries in 2017 to 2020 (1,374, 1,266, 997, 1,416; car maker's annual reports, comparison_series group japan_petrol_model). 2016 is left out: it includes the older type. Empty = not known; then results are shown per 100 petrol cars only.
 japan_keep_rate		Comparison: keep rate of the Macan in Japan (electric / petrol). Empty = not known yet; then the high case is not adjusted for Japan.
 supply_cap_per_year		Comparison: most cars that can be supplied to Japan a year. Empty = no cap.
-years_buyer_keeps_car	7.2	Overview: years a buyer keeps a car, used to turn households into cars a year (households / years). Our assumption.
+years_buyer_keeps_car	5	Overview: years a buyer keeps a car. It turns cars a year into households that own one (cars a year x years) and households into cars a year (households / years). Our assumption.

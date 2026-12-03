@@ -16,7 +16,7 @@ test("step keys: age then income", () => {
   assert.deepEqual(E.BASE_STEPS.slice(0, 2).map((s) => s.key), ["age", "income"]);
   const f = E.computeFunnel(D);
   assert.equal(f.steps[1].key, "income");
-  assert.equal(f.result.households.toFixed(1), "15046.4");
+  assert.equal(f.result.households.toFixed(1), "250128.4");
 });
 
 test("the old key afford still switches the income step", () => {
@@ -29,10 +29,15 @@ test("the old key afford still switches the income step", () => {
 
 test("gap: all households minus households with known income and age", () => {
   const known = D.ages.reduce((t, a) => t + D.income.counts[a].owner[0] + D.income.counts[a].renter[0], 0);
-  const f = E.computeFunnel(D);
+  // default: all six groups ticked, so the age step drops exactly the gap
+  const d = E.computeFunnel(D);
+  assert.equal(d.gap.households, D.settings.all_households - known);
+  assert.equal(d.gap.step, "age");
+  close(d.steps[0].before - d.steps[0].after, d.gap.households);
+  // three groups ticked: the age step's drop = gap + households in the other age groups
+  const f = E.computeFunnel(D, { ages: Y3 });
   assert.equal(f.gap.households, D.settings.all_households - known);
   assert.equal(R(f.gap.households), 3_235_400);
-  // the age step's drop = gap + households in the other age groups
   const other = E.householdsAtOrAbove(D, 0, { ages: D.ages.filter((a) => !Y3.includes(a)) }).total;
   close(f.steps[0].before - f.steps[0].after, f.gap.households + other);
   // age off: the gap drops at the income step
@@ -69,7 +74,7 @@ test("equation between two steps: owners and renters curved separately", () => {
   }
   close(q.total.value, E.householdsAtOrAbove(D, X, { ages: Y3 }).total);
   close(q.total.value, q.below.total * Math.pow(15_000_000 / X, q.total.alpha));
-  close(q.total.value, E.computeFunnel(D, { incomeYen: X }).steps[1].after);
+  close(q.total.value, E.computeFunnel(D, { incomeYen: X, ages: Y3 }).steps[1].after);
 });
 
 test("equation above the top step uses alpha from the settings tab", () => {

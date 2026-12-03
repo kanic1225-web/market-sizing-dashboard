@@ -23,7 +23,7 @@ test("search: the index holds pages, elements, steps, filters, sources and limit
   assert.equal(IX.filter((x) => x.kind === "limit").length, D.limits.length);
   assert.ok(IX.some((x) => x.element === "filter-car"));
   assert.ok(IX.some((x) => x.element === "filter-years"));
-  assert.ok(IX.some((x) => x.element === "step-two_cars"));
+  assert.ok(IX.some((x) => x.element === "step-has_car"));
   assert.equal(new Set(IX.map((x) => x.id)).size, IX.length);       // no duplicates
 });
 
@@ -58,7 +58,7 @@ test("search: several words, any part of a word, ranking", () => {
   assert.equal(top("sources").route, "sources");
   assert.equal(top("sources").kind, "page");                      // the page ranks above body text
   assert.equal(top("limits").kind, "page");
-  assert.equal(top("two cars").route, "top-down/two-cars");
+  assert.equal(top("already has").route, "top-down/has-car");
   assert.equal(top("years").element, "filter-years");
   assert.ok(search(IX, "histo").some((x) => x.item.element === "histogram"));   // part of a word
   assert.ok(search(IX, "tokyo 2021").some((x) => x.item.kind === "limit"));

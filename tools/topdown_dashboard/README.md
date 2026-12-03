@@ -4,6 +4,10 @@ The public dashboard: the data tabs, the calculation engine, the Worker that ser
 `/api/data`, and the interface in `topdown/site/dist/` (see "Interface" below).
 Sections: Overview, Top-down, Bottom-up (not done yet), Comparison, Sources. Top-down and
 Comparison each end with a "Limits" page (the method's weak points, from the `limits` tab).
+The three methods are three levels of one market funnel, in households: Top-down = TAM
+("Could buy"), Bottom-up = SAM ("We target", not counted yet), Comparison = SOM ("Expected to
+buy" = cars a year x the years a buyer keeps a car). The top-level Overview draws them as nested
+circles.
 
 The page is public. Nothing in `topdown/site/dist/` or `topdown/app_data/` names the car
 being sized, a person, the university or the project. The car is "the car"; the model it
@@ -22,7 +26,7 @@ come from the data. The tests check this.
 | `tools/topdown_dashboard/build_data.py` | Builds the tabs and the snapshot from local files (stdlib only) |
 | `tools/topdown_dashboard/copy_map.py` | Copies the charger map's data into `topdown/site/dist/map/` (stdlib only) |
 | `tools/topdown_dashboard/print_funnel.mjs` | Prints the funnel table (default filters, or JSON filters as argument) |
-| `tools/topdown_dashboard/tests/` | `test_build_data.py`, `test_sources_terms.py` (unittest); `engine.test.mjs`, `engine_steps.test.mjs`, `methods.test.mjs`, `provenance.test.mjs`, `search.test.mjs`, `worker.test.mjs`, `ui.test.mjs` (node --test) |
+| `tools/topdown_dashboard/tests/` | `test_build_data.py`, `test_sources_terms.py` (unittest); `engine.test.mjs`, `engine_steps.test.mjs`, `methods.test.mjs`, `provenance.test.mjs`, `search.test.mjs`, `worker.test.mjs`, `ui.test.mjs`, `funnel.test.mjs` (node --test) |
 | `topdown/app_data/<tab>.tsv` | One tidy table per tab, ready to paste into a Google Sheet |
 | `topdown/site/dist/data/snapshot.json` | The same tabs as one JSON document (fallback) |
 | `topdown/site/dist/js/engine.js` | Calculation engine, ES module, no dependencies, no DOM |
@@ -41,7 +45,7 @@ From the project folder:
 python3 -I tools/topdown_dashboard/build_data.py            # about 1 s
 node tools/topdown_dashboard/print_funnel.mjs               # default funnel table
 python3 -I tools/topdown_dashboard/copy_map.py              # map data for the Charging page
-node --test tools/topdown_dashboard/tests/*.test.mjs        # 91 Node tests
+node --test tools/topdown_dashboard/tests/*.test.mjs        # 95 Node tests
 cd tools/topdown_dashboard && python3 -I -m unittest discover -s tests -p "test_*.py"   # 41 tests, about 5 s
 cd topdown/site && npx -y wrangler@4 dev                    # run it locally
 ```
@@ -110,7 +114,7 @@ displayed text, so a cell shown as `0.91` is read as 0.91); percent display is f
 | flat_spaces_pass_share | 1 | flat and self-drive spaces that take the car |
 | income_alpha_above_top | 2.8354637077730165 | curve exponent above 20,000,000 yen |
 | default_income_yen | 20,000,000 | viewer default |
-| default_age_groups | `under 25\|25 to 34\|35 to 44` | `\|`-separated age groups |
+| default_age_groups | `under 25\|25 to 34\|35 to 44\|45 to 54\|55 to 64\|65 or more` | `\|`-separated age groups; all six by default (the top-down number is an upper limit, and age does not stop anyone from buying) |
 | default_charger_distance_m | 500 | metres |
 | default_count_dealers | TRUE | |
 | default_parking_rule | any | `any`, `every`, `every_size` (labels also accepted) |
@@ -120,7 +124,7 @@ displayed text, so a cell shown as `0.91` is read as 0.91); percent display is f
 | petrol_sales_per_year_japan | 1,263.25 | yearly sales in Japan of the petrol model the car replaces: the average of the `japan_petrol_model` rows that are used (2017 to 2020: 1,374, 1,266, 997, 1,416), worked out by `build_data.py`, never typed; empty = Comparison shows per 100 petrol cars only (no viewer input) |
 | japan_keep_rate | empty | Macan keep rate in Japan; empty = no Japan adjustment |
 | supply_cap_per_year | empty | cars a year; empty = no cap |
-| years_buyer_keeps_car | 7.2 | our assumption (no source); households / years = cars a year on the Overview. Viewer default of the panel's "years" box (URL `yk`) |
+| years_buyer_keeps_car | 5 | our assumption (no source). On the Overview it turns cars a year into households that own one (SOM: cars a year x years) and households into cars a year (TAM's second line: households / years). Viewer default of the panel's "years" box (URL `yk`) |
 
 No months setting: the comparison method is per year only.
 
@@ -166,13 +170,17 @@ question mark and its reference-figure chart (`step_figures`). Renaming a step i
 `label` (and `menu_label`); adding one is a new row (plus its sources in `STEP_SOURCES` of
 `build_data.py`). Keys are snake_case and may not repeat a fixed step's key.
 
-Today one row: `two_cars` "Keeps two or more cars" (sidebar "Two or more cars"): 0.369 (low
-0.094, high 0.408). The car is usually an extra car, so the households that count are the ones
-that keep more than one. `help` = one plain sentence for the step page and its question mark;
-`menu_label` = a shorter sidebar label. `status` `placeholder` would make the Overview flag the
-top-down result. The steps "Open to an electric car" (whether buyers accept an electric car is
-what the comparison method measures) and "Owns a car" were removed; links that still carry
-their parameters (`ev`, `owns`, `off=open_to_ev`, `off=owns_car`) load and ignore them.
+Today one row: `has_car` "Already has a car" (sidebar "Already has a car"): 0.769 (high
+0.967, no low). The start is the newest survey (households with income of 12M yen or more, March
+2026); the 2014 figure for 20M yen or more (0.876) stays a reference figure only. The car is
+usually bought as a second car, so the households that count are the ones that already have a
+car. `help` = one plain sentence for the step page and its question
+mark; `menu_label` = a shorter sidebar label. `status` `placeholder` would make the Overview flag
+the top-down result. The steps "Open to an electric car" (whether buyers accept an electric car
+is what the comparison method measures), "Owns a car" and "Keeps two or more cars" were removed;
+links that still carry their parameters (`ev`, `owns`, `two_cars`, `off=open_to_ev`,
+`off=owns_car`, `off=two_cars`) load and ignore them. The key is `has_car`, not the old
+`owns_car`, so old links of the removed step stay ignored.
 
 ### comparison_cases (key, label, market, role, electric_sales, electric_period, petrol_sales, petrol_period, keep_rate, note, source)
 
@@ -212,10 +220,11 @@ Optional columns `used` (empty = TRUE) and `note`. Keys look like `de_macan_elec
 Credit lines as required by the SOURCES.md files (housing survey, condo survey, PLATEAU,
 Tokyo chargers, census boundaries of the map, KBA with "data edited"), plus the tax agency
 salary table, the parking listings, the delivery releases, the Abarth and Dodge press reports,
-the car maker's annual reports (deliveries in Japan), and the two sources of the two-car step
-(credit lines in Japanese, kept exactly).
+the car maker's annual reports (deliveries in Japan), and the three sources of the has-a-car
+step (2014 family income survey, consumer confidence survey, JAMA report; credit lines in
+Japanese, kept exactly).
 - `name`: plain English name shown on the Sources page.
-- `url`: from the SOURCES.md files (the step sources: the e-Stat table and the JAMA report).
+- `url`: from the SOURCES.md files (the step sources: the two e-Stat tables and the JAMA report).
   Empty when there is no public link (the parking limits we collected ourselves).
 - `used_in`: where the interface uses the source, `route#element; route#element`, for example
   `top-down/income#histogram; top-down/overview#step-income`. Routes and element keys are
@@ -224,7 +233,7 @@ the car maker's annual reports (deliveries in Japan), and the two sources of the
   up the whole funnel is claimed by the household counts it starts from, the other sources lead
   to it through their own steps). `ui.test.mjs` checks that every target exists and that every
   data-driven element is claimed by at least one source. Filters in the panel are claimed on
-  the page whose panel shows them (for example `top-down/two-cars#filter-two-cars`). The rows of
+  the page whose panel shows them (for example `top-down/has-car#filter-has-car`). The rows of
   the rate steps are built from `STEPS`, `STEP_SOURCES` and `STEP_FIGURES` (`step_used_in`).
 
 Terms of use (shown in the "Terms of use" table of the Sources page; in `build_data.py`
@@ -244,10 +253,11 @@ Terms of use (shown in the "Terms of use" table of the Sources page; in `build_d
 
 Reference figures of each rate step's page, drawn as a small bar chart in our own design with
 the step's low / start / high marks. `value` is a share; `source` is a key of the sources tab.
-- `two_cars`: top fifth by income (from about 7.8M yen), all households 36.9% and car owners
-  43.5%; all car owners 30.5%; all households in Tokyo's 23 wards 9.4% (JAMA fiscal 2025, pages
-  1 to 4); households of two or more people with two or more cars, Japan 40.8% and Tokyo's wards
-  4.1% (2014 survey, regional table 25).
+- `has_car`: households that own a car, by yearly income (2014 survey, table 41, all
+  households): 20M yen or more 87.6%, 15 to 20M 85.4%, 12.5 to 15M 88.0%, 10 to 12.5M 91.4%, all
+  incomes 72.8%; employee households at 20M yen or more 96.7% (sample of 128); 12M yen or more,
+  passenger cars, 76.9% (Consumer Confidence Survey, March 2026); all households in Tokyo's 23
+  wards 41.6% (JAMA fiscal 2025).
 
 ### limits (method, order, title, text, effect, where) — optional
 
@@ -257,7 +267,9 @@ Bottom-up none). `method`: `top-down` or `comparison`. `effect`: `too_high`, `to
 `where`: zero or more jump targets in the form of the sources' `used_in` (`route#element; ...`),
 shown as "See it" links that jump and highlight like the Sources page; `ui.test.mjs` checks every
 target exists. `text` may hold `{setting_key}` (today `{years_buyer_keeps_car}`): the page puts
-in that setting's value, so the text cannot go stale.
+in that setting's value, so the text cannot go stale. Other numbers in a limit's text are typed;
+the share of under-45 households in "The age filter is our choice" (14% = 61,900 of 442,800 at 20M
+yen) is checked against the income tab by `test_build_data.py`.
 
 ## Worker
 
@@ -385,9 +397,11 @@ Helpers for the detail tabs:
   of those, the households at or above the line. Age off = all six groups; income off = line 0;
   both off = all households pass (split by table 49-1). `gap.households` = all households minus
   the households with a known income and age (3,235,400); they drop at the first of the two
-  steps that is on (`gap.step`). Defaults (example car 1,750 kg): 55,665,000 -> 13,025,600 -> 61,900 -> 59,100 with parking ->
-  56,800 parking takes the car (425 of 1,591 lots fail) -> 40,800 can park and charge -> 15,046.4
-  keep two or more cars (shown 15,000).
+  steps that is on (`gap.step`). Defaults (all ages, example car 1,750 kg): 55,665,000 ->
+  52,429,600 with an age recorded (the age step drops only the 3,235,400 gap) -> 442,800 at the
+  income line -> 427,300 with parking -> 414,300 parking takes the car (425 of 1,591 lots fail)
+  -> 325,300 can park and charge -> 250,128.4 already have a car (shown 250,100). With only the
+  three youngest groups ticked: 13,025,600 -> 61,900 -> 59,100 -> 56,800 -> 40,800 -> 31,356.8.
 - `incomeDistribution(data, { ages })` -> `{ bands: [{ minYen, maxYen|null, owners, renters,
   households }], alphas: [{ fromYen, toYen|null, alpha }], total }`.
 - `lotFailShare(data, car, rule, { areas, buildings })` -> `{ share, failLots, baseLots }`
@@ -425,24 +439,51 @@ the high end. `startingNumber(data)` -> `{ rows: [{ key, year, sales, used, note
 years: [first, last] used, value }` (the `japan_petrol_model` series behind the setting). `comparisonSeries(data, { group, market, model, fuel })` filters the series;
 `defaultComparisonInputs(data)` gives the inputs from settings.
 
-### Overview
+### Overview: the market levels (circles)
 
-`computeOverview(data, { topDown: filters, comparison: inputs })` -> `{ methods: [
-{ key: "top_down", status: "ok"|"placeholder", placeholderSteps, unit: "households", value,
-resultLabel }, { key: "bottom_up", status: "not done yet", unit: null, value: null },
-{ key: "comparison", status: "per_100"|"cars", unit, low, high,
-adjustedForJapan } ], range }`. No combined number. Option `yearsBuyerKeepsCar` (default: the setting).
+`computeMarketLevels(data, { topDown: filters, comparison: inputs, yearsBuyerKeepsCar })`
+(`yearsBuyerKeepsCar` default: the setting; `null` = not known; `defaultYearsBuyerKeepsCar(data)`)
+-> `{ yearsBuyerKeepsCar, unit: "households", levels: [tam, sam, som], share }`, in funnel order,
+full precision (no rounding):
 
-`range` = `computeOverviewRange(data, options)`: `{ yearsBuyerKeepsCar, unit: "cars a year", lanes: [
-top_down { status "ok"|"needs_years", households { value }, value },
-comparison { status "cars"|"needs_sales", low, high, capped, supplyCap, petrolSalesPerYear, per100 },
-bottom_up { status "not done yet" } ] }`. Top-down is one value for the current filters:
-households / years (default 15,046.4 / 7.2 = about 2,090 cars a year). The Overview draws every
-method that has a result on one line of cars a year: today top-down at 2,090 and comparison as
-its range 267 to 1,084. Straight scale from zero (no note), unless one method's largest value is more than
-20 times another's (then a log scale, with the note "Log scale"); top-down is labelled above the line, comparison below, so
-the labels never collide. Bottom-up (and a comparison method without petrol sales) appear only in
-the legend under the line.
+- `tam` (Could buy, method `top_down`): `status: "ok"`, `households: { value }` (the funnel
+  result; needs no years), `carsPerYear: { status: "ok"|"needs_years", value }` (households /
+  years; `null` without years).
+- `sam` (We target, method `bottom_up`): `status: "not counted yet"`, `households: { value: null }`,
+  `carsPerYear: { value: null }`, `bounds: { low, high }` = where the count must land: between the
+  SOM high end (`null` when SOM is not known) and TAM. A plain count once the target customer
+  profiles are set (no conversion rate).
+- `som` (Expected to buy, method `comparison`): `status: "ok"|"needs_years"|"needs_sales"`,
+  `households: { low, high }` = cars a year x years (`null` unless `"ok"`), `carsPerYear: { status:
+  "cars"|"needs_sales", low, high, capped, supplyCap, per100, petrolSalesPerYear }` (the comparison
+  range, held to the supply cap; per 100 petrol cars when the petrol sales are missing).
+- `share`: SOM households / TAM households, `{ low, high }` (`null` when either is missing).
+
+Defaults: TAM 250,128.4 households (shown 250,100), 50,026 cars a year; SOM 267.3 to 1,084.4 cars a
+year x 5 = 1,336.6 to 5,422.1 households (shown 1,300 to 5,400); share 0.53% to 2.17% (shown "0.5% to
+2.2% ... about 1 in 190 to 1 in 46": `fmtSmallPct`, `fmtOneIn` in `format.js`); SAM must land
+between about 5,400 and 250,100.
+
+The Overview page (`pages_misc.js`, drawing in `charts_overview.js`: `circleNodes`) is one block,
+"Market size" ("Households · circle areas to scale"): nested circles and a list of the three
+levels. Each row of the list: tag (TAM / SAM / SOM, with a question mark), plain name, method
+link, households (`fmtHH`) and cars a year as the second line; under the block, SOM as a share
+of TAM and one formula line. One SVG lies over the block. The circles' AREAS are to scale: radius
+= R x sqrt(households / TAM households), no log scale and no inset (`circleRadii`). All circles
+touch the same bottom point: TAM (lavender), SAM inside it, SOM inside that, a range drawn as the
+high end (mid blue) with the low end (navy) inside it. SAM without a count is a dashed, empty
+circle halfway between SOM's high end and TAM (not to scale); once the engine returns a value it
+is a true-scale circle like the others. Layout by the block's width (`circleLayout`): 560 px or
+more = circles left (TAM diameter 40% of the width, 200 to 340 px), list right, a thin leader
+line from each circle's edge (SOM: the high end) to its row's tag; below 560 = circles on top,
+centred (diameter up to 340 px, the width less 24), list below, no leader lines, a small colour
+key on each row. States: no petrol sales (SOM shows the per-100 figures and a waiting message, no
+SOM circle), no years (TAM households and circle stay; TAM cars a year and SOM households ask for
+the years, no SOM circle), supply cap reached ("held to the supply cap"). Circles change size
+smoothly and fade in when they appear (no motion with reduced motion). Hover sources: the TAM
+circle as the TAM households, the SOM circles as the SOM households.
+The Bottom-up page ("Who we target") draws where the count must land (`landNodes`): one line of
+households from 0 to TAM at true scale with the dashed zone from the SOM high end to TAM.
 
 ## Rules chosen where the brief left a choice
 
@@ -480,8 +521,8 @@ Charging: exact at table distances, straight line between them, from 0 at 0 m be
 the 3 km value beyond 3 km. Building-count shares, Tokyo's 23 wards, used for all of Japan.
 
 Funnel order: main earner's age (`age`), income (`income`), apartment parking, parking fit,
-apartment charging, houses, then the rate steps of the steps tab (today: keeps two or more
-cars). Switching a step off makes it pass everyone (`after = before`);
+apartment charging, houses, then the rate steps of the steps tab (today: already has a
+car). Switching a step off makes it pass everyone (`after = before`);
 `flat_spaces_pass_share` is part of the parking-fit step.
 
 Comparison: supply cap is in cars a year. The
@@ -500,12 +541,14 @@ case the range is reported as min / max with `range.swapped = true`.
 | other | 1,400 | 1,331.3 -> 1,300 (the sheet's 1,400 = 61,900 - 30,100 - 30,400 of rounded values) |
 | 23.5M, all ages | about 280,300 | 280,296.6 -> 280,300 |
 | bands 15-20M / 20M+ / 10-15M | 664,600 / 442,800 / 3,178,300 | same |
-| parking loss, any rule, test weight 1,800 kg | about 2,300 | 2,361.6 exact; 59,100 -> 56,800 shown = 2,300; lotFail 428/1,591 = 0.2690 |
+| parking loss, youngest three, any rule, test weight 1,800 kg | about 2,300 | 2,361.6 exact; 59,100 -> 56,800 shown = 2,300; lotFail 428/1,591 = 0.2690 |
 | comparison keep rates | 86% / 21% / 52% | 85.84% / 21.16% / 51.93% |
 | per 100 petrol cars a year | 21 to 86 | 21.2 to 85.8 |
 | starting number (average 2017 to 2020) | 1,263 | 1,263.25 |
 | comparison, cars a year | 267 to 1,084 | 267.3 to 1,084.4 |
-| top-down result (default filters, car 1,750 kg) | about 15,000 | 15,046.4 -> 15,000; / 7.2 years = 2,090 cars a year |
+| top-down result (default filters: all ages, car 1,750 kg) | about 250,100 | 250,128.4 -> 250,100; / 5 years = 50,026 cars a year |
+| SOM households (comparison x 5 years) | about 1,300 to 5,400 | 1,336.6 to 5,422.1 -> 1,300 to 5,400; 0.53% to 2.17% of TAM (1 in 187 to 1 in 46) |
+| top-down result, youngest three, car 1,750 kg | about 31,400 | 31,356.8 -> 31,400 |
 | default parking fit (1,750 kg) | any / every / every_size | 425 of 1,591 (26.7%) / 348 of 1,591 (21.9%) / 400 of 1,586 (25.2%) lots fail |
 
 ## Interface (stage 2)
@@ -517,18 +560,18 @@ bars and lines smoothly when the numbers change (off with "reduce motion").
 
 | File | What |
 |---|---|
-| `index.html`, `css/app.css` | Shell: sidebar (left), page, filters panel (right); a top bar only where it holds something (the menu and Filters buttons on narrower screens); a full-width navy line at the top |
+| `index.html`, `css/app.css` | Shell: sidebar (left), page, filters panel (right); a top bar only where it holds something (the menu, the name, Reset all and Filters on phones; Filters at middle widths); a full-width navy line at the top. "Reset all" sits beside the name in the sidebar head (and in the top bar on phones, up to 900 px, where the sidebar is a drawer) |
 | `js/app.js` | Data loading, address, sidebar, page mounting, highlight of jump targets |
 | `js/registry.js` | Menu, routes and the data-driven element keys of every page (no DOM code) |
-| `js/state.js` | Viewer state and the address (no DOM code) |
+| `js/state.js` | Viewer state and the address (no DOM code); `resetAllState` for Reset all |
 | `js/format.js` | Number formats and input parsing (no DOM code) |
-| `js/filters.js`, `js/controls.js` | Filters panel (`PANEL_BY_ROUTE`: which filters each page shows) and shared controls |
+| `js/filters.js`, `js/controls.js` | Filters panel (`PANEL_BY_ROUTE`: which filters each page shows; `resetPage`: the panel's Reset) and shared controls |
 | `js/nav.js` | Sidebar (compact, on white): top-level rows with small two-tone filled icons and slate labels; groups open and close with an animated height and a rotating chevron; sub-pages are text only beside a thin guide line (a comparison case's name is in the tooltip); the current page on a soft light-grey rounded rectangle with navy semibold text. All greys are mixed from the page navy; no black |
-| `js/search.js` | Sidebar search, no DOM code: `buildIndex(data)` (pages, every registered element, the steps, the filters, the sources, the Limits rows), `search(index, query)` (case-insensitive, any part of a word, every word must match, word forms through a rough stem; pages and sections rank above body text) |
+| `js/search.js` | Sidebar search, no DOM code: `buildIndex(data)` (pages, with the extra `words` of their menu entry, such as TAM / SAM / SOM, every registered element, the steps, the filters, the sources, the Limits rows), `search(index, query)` (case-insensitive, any part of a word, every word must match, word forms through a rough stem; pages and sections rank above body text) |
 | `js/searchbox.js` | The search field: results replace the page list while a query is typed; Up / Down / Enter / Escape; "/" or Cmd/Ctrl+K focuses it. Choosing a result uses the jump-and-highlight of the Sources links (a filter opens the panel, a source or limit row is highlighted on its page). The query is never stored, written to the address or sent |
-| `js/provenance.js` | Where a value comes from, no DOM code: `resolveProv(spec, data, state)` for the specs `el:route#element` (the sources tab's used_in, or a worked-out value: `derivedSpec`), `src:key,...` (a data row's own source), `funnel:<step>|end` (the sources of every step that is on, up to that step, plus our assumptions in them: `STEP_ASSUMPTIONS`), `cars`, `cmp`, `methods` and `as:<assumption>` (`ASSUMPTIONS`: years kept, the example car, every house passes, flat spaces take any car) |
-| `js/provcard.js` | The source card: hovering a value (300 ms), focusing a value box (each page's `data-el` boxes are tab stops; values holding a control show it when the control is focused; Tab goes into the card's links) or tapping it shows "Source" / "Sources" / "Worked out from" / "Our assumption" / "Example value", the first three items and "+ N more", each source with "See in Sources" (jump and highlight its row). Chart parts carry `data-prov` (reference-figure bars, case and series bars, starting-number bars, keep-rate pins, waterfall bars, the Overview marks); the map's own tooltip carries its source line instead. Not on the Sources and Limits pages |
-| `js/help.js` | Question-mark explanations next to hard labels (texts with numbers from the data) |
+| `js/provenance.js` | Where a value comes from, no DOM code: `resolveProv(spec, data, state)` for the specs `el:route#element` (the sources tab's used_in, or a worked-out value: `derivedSpec`), `src:key,...` (a data row's own source), `funnel:<step>|end` (the sources of every step that is on, up to that step, plus our assumptions in them: `STEP_ASSUMPTIONS`), `cars` (TAM cars a year), `cmp` (comparison cars a year), `som` (SOM households: `cmp` and the years), `methods` (the Overview funnel and the share) and `as:<assumption>` (`ASSUMPTIONS`: years kept, the example car, every house passes, flat spaces take any car) |
+| `js/provcard.js` | The source card: hovering a value (300 ms), focusing a value box (each page's `data-el` boxes are tab stops; values holding a control show it when the control is focused; Tab goes into the card's links) or tapping it shows "Source" / "Sources" / "Worked out from" / "Our assumption" / "Example value", the first three items and "+ N more", each source with "See in Sources" (jump and highlight its row). Chart parts carry `data-prov` (reference-figure bars, case and series bars, starting-number bars, keep-rate pins, waterfall bars, the Overview funnel bars and inset, the Bottom-up marks); the map's own tooltip carries its source line instead. Not on the Sources and Limits pages |
+| `js/help.js` | Question-mark explanations next to hard labels (texts with numbers from the data); the same popover on hover or keyboard focus of a plain button with `data-tip` (Reset all) |
 | `js/pages_topdown.js`, `js/pages_comparison.js`, `js/pages_misc.js`, `js/pages.js` | The pages (a rate step's page is `stepPage(key)`, added for each steps-tab row by `addStepPages`; the Limits pages are `limitsPage(method)` in `pages_misc.js`) |
 | `js/map.js` | The Tokyo map (ported from `tools/charger_reach/template.html`, restyled) |
 
@@ -536,7 +579,7 @@ Data: `fetch("/api/data")` then `dataFromTabs`; on failure `data/snapshot.json`.
 shown on the page (where the data came from is kept in `app.meta`).
 
 Address: `#/<route>?inc=&ages=&rule=&dist=&dealers=&<rate step key>=&off=&yk=&hl=` (only values
-that differ from the defaults; today the rate parameter is `two_cars`; `yk` = years a buyer
+that differ from the defaults; today the rate parameter is `has_car`; `yk` = years a buyer
 keeps a car, state key `yearsKept`). Parameters and `off` keys of removed steps are ignored. `hl=<element>`
 highlights that element when the page opens; the Sources page's "used in" links use it (an
 element in the filters panel opens the drawer on a phone). Privacy: the car's weight and size
@@ -547,9 +590,16 @@ Filters panel: it shows only the filters that change the current page. Top-down 
 all Top-down filters (income line, age groups, car weight and size, parking rule, charger
 distance, count dealers, every rate step's rate); Income: income line and age groups; Parking:
 car and rule; Charging: distance and dealers; a rate step's page: that step's rate; top-level
-Overview: years a buyer keeps a car. Other pages (Comparison, Limits, Sources) have no panel
-(it collapses). Reset
-puts back what the panel shows (on Top-down > Overview also every step switch). The income
+Overview: years a buyer keeps a car. Other pages (Bottom-up, Comparison, Limits, Sources) have no panel
+(it collapses). Reset (panel head, `resetPage`)
+puts back only what the panel shows (on Top-down > Overview also every step switch). Reset all
+(sidebar head; top bar on phones) puts every value a viewer can change back to the defaults
+from the data, on every page: income line, age groups, the car's weight and size (memory
+only), parking rule, lot areas and building groups, charger distance, count dealers, every step
+switch and rate, years kept (`resetAllState`, the same as a fresh load). The viewer stays on
+the page, the address loses its filter and highlight parts, the label reads "Done" for about a
+second and a polite live region says "All filters are back to standard.". The search index has
+no entries for buttons, so neither Reset is in it. The income
 line is a slider from 0 to `income_slider_max_yen` in steps of `income_slider_step_yen`
 (settings tab; the survey steps are marked under the track). Hard labels carry a question mark
 with a short explanation (`js/help.js`).

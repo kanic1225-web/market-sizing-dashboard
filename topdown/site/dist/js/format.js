@@ -35,6 +35,21 @@ export function fmtPct(share, digits = 1) {
   return (s.startsWith("-") ? MINUS + s.slice(1) : s) + "%";
 }
 
+/** A small share as a percent: one decimal, two below 0.1%: 0.00534 -> "0.5%", 0.00042 -> "0.04%". */
+export function fmtSmallPct(share) {
+  if (share === null || share === undefined || !Number.isFinite(share)) return "\u2013";
+  return fmtPct(share, share > 0 && share < 0.001 ? 2 : 1);
+}
+
+/** A share as "1 in N", N = 1 / share, rounded to two significant figures from 100 up:
+ *  0.00534 -> "1 in 190", 0.0217 -> "1 in 46". */
+export function fmtOneIn(share) {
+  if (!(share > 0) || !Number.isFinite(share)) return "\u2013";
+  const n = 1 / share;
+  const p = n < 100 ? 1 : Math.pow(10, Math.floor(Math.log10(n)) - 1);
+  return `1 in ${fmtInt(Math.max(1, Math.round(n / p) * p))}`;
+}
+
 /** A rate as a percent, with one decimal only when it has one: 0.32 -> "32%", 0.876 -> "87.6%". */
 export function fmtRate(share) {
   if (share === null || share === undefined || !Number.isFinite(share)) return "\u2013";

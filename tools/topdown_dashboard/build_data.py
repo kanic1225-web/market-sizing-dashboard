@@ -65,7 +65,9 @@ COLUMNS = {
 }
 
 AGE_GROUPS = ["under 25", "25 to 34", "35 to 44", "45 to 54", "55 to 64", "65 or more"]
-DEFAULT_AGES = ["under 25", "25 to 34", "35 to 44"]
+# Default: every age group ticked. The top-down number is an upper limit, and age does not
+# stop anyone from buying.
+DEFAULT_AGES = list(AGE_GROUPS)
 STEP_YEN = [0, 1_000_000, 1_500_000, 2_000_000, 3_000_000, 4_000_000, 5_000_000,
             7_000_000, 10_000_000, 15_000_000, 20_000_000]
 RENTER_STEP_YEN = [0, 3_000_000, 5_000_000, 7_000_000, 10_000_000]
@@ -87,18 +89,17 @@ BUILDING_GROUP = {   # building type of the parking sheet (column K) -> publishe
 }
 
 STEPS = [
-    {"key": "two_cars", "label": "Keeps two or more cars", "menu_label": "Two or more cars",
-     "rate": 0.369, "low": 0.094, "high": 0.408, "strict": None, "status": "data",
-     "source": "Share of all households in the top fifth by income (from about 7.8 million yen "
-               "a year) that keep two or more passenger cars: 36.9% (JAMA Passenger Car Market "
-               "Trends survey, fiscal 2025, page 4). Low: 9.4%, all households in Tokyo's 23 "
-               "wards (same survey). High: 40.8%, households of two or more people in all of "
-               "Japan (2014 National Survey of Family Income and Expenditure, regional table 25: "
-               "30.2% with two cars plus 10.6% with three or more).",
-     "note": "What we want is whether a household has room for one more car. No public figure "
-             "measures that, so this is the nearest one.",
-     "help": "Share of households that keep two or more cars. The car is usually an extra "
-             "car, so these are the households that count."},
+    {"key": "has_car", "label": "Already has a car", "menu_label": "Already has a car",
+     "rate": 0.769, "low": None, "high": 0.967, "strict": None, "status": "data",
+     "source": "Share of households with income of 12 million yen or more that own a passenger "
+               "car: 76.9% (Consumer Confidence Survey, March 2026, the newest figure). High: "
+               "96.7%, employee households with income of 20 million yen or more (2014 National "
+               "Survey of Family Income and Expenditure, table 41, small sample of 128). The same "
+               "2014 table gives 87.6% for all households with income of 20 million yen or more.",
+     "note": "The newest survey has no band for 20 million yen or more. The last survey that "
+             "had one is from 2014 (87.6%).",
+     "help": "Share of households that already have a car. The car is usually bought as a "
+             "second car, so these are the households that count."},
 ]
 
 # The sources. Their used_in column ("route#element; ...") is built from USED_IN below.
@@ -146,15 +147,21 @@ SOURCES = [
      "licence": "e-Stat terms of use (compatible with CC BY 4.0)",
      "url": "https://www.e-stat.go.jp/gis/statmap-search/data?dlserveyId=A002005212020&code=13"
             "&coordSys=1&format=shape&downloadType=5&datum=2000"},
-    {"key": "family_income_survey_2014", "name": "2014 National Survey of Family Income and Expenditure, regional table 25 (Statistics Bureau of Japan)",
-     "used_for": "Households of two or more people by number of passenger cars, Japan and "
-     "Tokyo's wards (step: keeps two or more cars, high value)",
+    {"key": "family_income_survey_2014", "name": "2014 National Survey of Family Income and Expenditure, table 41 (Statistics Bureau of Japan)",
+     "used_for": "Households that own a car, by yearly income (step: already has a car, high "
+     "value and reference figures)",
      "credit_line": "出典：総務省統計局「平成26年全国消費実態調査」（e-Stat）を加工して作成",
      "licence": "e-Stat terms of use (compatible with CC BY 4.0)",
-     "url": "https://www.e-stat.go.jp/stat-search/files?stat_infid=000030780037"},
+     "url": "https://www.e-stat.go.jp/stat-search/files?stat_infid=000030780035"},
+    {"key": "consumer_confidence_2026", "name": "Consumer Confidence Survey, March 2026 (Cabinet Office)",
+     "used_for": "Households with income of 12 million yen or more that own a passenger car "
+     "(step: already has a car, start value)",
+     "credit_line": "出典：内閣府「消費動向調査」令和8年3月調査（e-Stat）",
+     "licence": "Public Data License 1.0",
+     "url": "https://www.e-stat.go.jp/stat-search/files?stat_infid=000040443725"},
     {"key": "jama_market_trends_2025", "name": "Passenger Car Market Trends survey, fiscal 2025 (Japan Automobile Manufacturers Association)",
-     "used_for": "Households that keep two or more passenger cars, by income fifth and in "
-     "Tokyo's 23 wards (step: keeps two or more cars, start and low values)",
+     "used_for": "Households in Tokyo's 23 wards that own a car (step: already has a car, "
+     "reference figure)",
      "credit_line": "出典：一般社団法人日本自動車工業会「2025年度乗用車市場動向調査」（2026年3月）",
      "licence": "Survey report, quoted with source",
      "url": "https://www.jama.or.jp/release/docs/release/2026/20260414_2025PassengerCars.pdf.pdf"},
@@ -254,6 +261,10 @@ SOURCE_TERMS = {
         "terms_checked": "2026-11-28"},
     "census_boundaries": {**_ESTAT, "terms_checked": "2026-11-21"},
     "family_income_survey_2014": {**_ESTAT, "terms_checked": "2026-11-28"},
+    "consumer_confidence_2026": {
+        "terms_name": "Cabinet Office site rules (Public Data License 1.0)",
+        "terms_url": "https://www.cao.go.jp/notice/rule.html", "commercial_use": "Allowed",
+        "condition": "Name the source.", "terms_checked": "2026-11-28"},
     "jama_market_trends_2025": {
         "terms_name": "No reuse terms published; the report has no reuse notice",
         "terms_url": None, "commercial_use": "Quoted figures only",
@@ -276,7 +287,7 @@ SOURCE_TERMS = {
 # topdown/site/dist/js/registry.js) with the sources whose data it shows. The sources tab's
 # used_in column is built from this table. An element that shows one step's data is claimed
 # by that step's sources. A result that sums up the whole funnel (the waterfall, the result,
-# the overview lanes) is claimed by the household counts it starts from; the other sources
+# the overview funnel) is claimed by the household counts it starts from; the other sources
 # lead to it through their own steps. ui.test.mjs checks that the targets exist and that
 # every element of the registry is claimed.
 _INCOME = ["housing_survey", "tax_agency_salary"]
@@ -286,7 +297,8 @@ _RANGE = ["kba_fz10", "press_abarth"]
 _START = ["japan_deliveries"]          # the comparison method's starting number
 # Sources of each rate step's rate (the steps tab). Its page, its row in the step table and
 # its filter are claimed by these; its reference figures by the sources of its figures.
-STEP_SOURCES = {"two_cars": ["jama_market_trends_2025", "family_income_survey_2014"]}
+STEP_SOURCES = {"has_car": ["family_income_survey_2014", "consumer_confidence_2026",
+                            "jama_market_trends_2025"]}
 USED_IN = [
     ("overview#range-chart", ["housing_survey"] + _RANGE + _START),
     ("overview#td-result", ["housing_survey"]),
@@ -341,7 +353,7 @@ USED_IN = [
 
 
 def step_route(key: str) -> str:
-    """The page of a rate step: two_cars -> top-down/two-cars (registry.js uses the same rule)."""
+    """The page of a rate step: has_car -> top-down/has-car (registry.js uses the same rule)."""
     return "top-down/" + key.replace("_", "-")
 
 
@@ -400,22 +412,22 @@ def sources_rows() -> list[dict]:
 # Reference figures shown on the rate step pages (one bar chart per step).
 # value = share; source = key in SOURCES.
 STEP_FIGURES = [
-    {"step": "two_cars", "label": "Top fifth by income", "value": 0.369,
-     "population": "All households", "year": "Fiscal 2025", "source": "jama_market_trends_2025"},
-    {"step": "two_cars", "label": "Top fifth by income, car owners only", "value": 0.435,
-     "population": "Car-owning households", "year": "Fiscal 2025",
-     "source": "jama_market_trends_2025"},
-    {"step": "two_cars", "label": "All car owners", "value": 0.305,
-     "population": "Car-owning households", "year": "Fiscal 2025",
-     "source": "jama_market_trends_2025"},
-    {"step": "two_cars", "label": "Tokyo's 23 wards", "value": 0.094,
-     "population": "All households", "year": "Fiscal 2025", "source": "jama_market_trends_2025"},
-    {"step": "two_cars", "label": "Japan", "value": 0.408,
-     "population": "Households of two or more people", "year": "2014",
-     "source": "family_income_survey_2014"},
-    {"step": "two_cars", "label": "Tokyo's wards", "value": 0.041,
-     "population": "Households of two or more people", "year": "2014",
-     "source": "family_income_survey_2014"},
+    {"step": "has_car", "label": "Income of 20 million yen or more",
+     "value": 0.876, "population": "All households", "year": "2014", "source": "family_income_survey_2014"},
+    {"step": "has_car", "label": "Income of 15 to 20 million yen",
+     "value": 0.854, "population": "All households", "year": "2014", "source": "family_income_survey_2014"},
+    {"step": "has_car", "label": "Income of 12.5 to 15 million yen",
+     "value": 0.880, "population": "All households", "year": "2014", "source": "family_income_survey_2014"},
+    {"step": "has_car", "label": "Income of 10 to 12.5 million yen",
+     "value": 0.914, "population": "All households", "year": "2014", "source": "family_income_survey_2014"},
+    {"step": "has_car", "label": "All incomes",
+     "value": 0.728, "population": "All households", "year": "2014", "source": "family_income_survey_2014"},
+    {"step": "has_car", "label": "Income of 20 million yen or more, employee households (sample of 128)",
+     "value": 0.967, "population": "Employee households", "year": "2014", "source": "family_income_survey_2014"},
+    {"step": "has_car", "label": "Income of 12 million yen or more, passenger cars",
+     "value": 0.769, "population": "All households", "year": "March 2026", "source": "consumer_confidence_2026"},
+    {"step": "has_car", "label": "Tokyo's 23 wards",
+     "value": 0.416, "population": "All households", "year": "Fiscal 2025", "source": "jama_market_trends_2025"},
 ]
 
 
@@ -429,14 +441,15 @@ LIMITS = [
      "too_high", "top-down/overview#result"),
     ("top-down", "The steps may count the same people twice",
      "Each step should be measured only among the households that passed the steps before it. "
-     "Some of our rates come from wider groups. For example, the share that keeps two or more "
-     "cars is measured among all higher-income households, not among those that already "
+     "Some of our rates come from wider groups. For example, the share that already has a car "
+     "is measured among all households in Japan with income of 12 million yen or more, not "
+     "among those that already "
      "passed the parking and charging steps.",
-     "either", "top-down/overview#step-two_cars; top-down/overview#kpi-park-charge"),
-    ("top-down", "Cars a year uses a figure for all cars",
-     "To turn households into cars a year we divide by the years a buyer keeps a car. Our "
-     "{years_buyer_keeps_car} years is an assumption for all cars in Japan, not for sports "
-     "cars, which may be kept longer or shorter.",
+     "either", "top-down/overview#step-has_car; top-down/overview#kpi-park-charge"),
+    ("top-down", "The years a buyer keeps a car is our own assumption",
+     "To put the levels in one unit we turn cars a year into households that own one: cars a "
+     "year \u00d7 the years a buyer keeps a car. Our {years_buyer_keeps_car} years is our own "
+     "assumption, not a survey figure. Sports car buyers may keep their cars longer or shorter.",
      "either", "overview#range-chart; overview#filter-years"),
     ("top-down", "One household is treated as one car",
      "A household may buy two cars over the years, or none at all. The count has no way to "
@@ -466,20 +479,22 @@ LIMITS = [
      "flat spaces are assumed to take any car.",
      "either", "top-down/parking#curve-weight; top-down/parking#lot-fail"),
     ("top-down", "The age filter is our choice",
-     "Counting only some age groups is a setting, not a finding. Sports cars are often bought "
-     "later in life.",
+     "By default all ages are counted, because age does not stop anyone from buying. Ticking "
+     "only some age groups shows a target group, not an upper limit. For example, only 14% of "
+     "the households that can afford the car have a main earner under 45.",
      "either", "top-down/income#filter-ages; top-down/overview#step-age"),
-    ("top-down", "'Two or more cars' is not the same as room for one more",
-     "What we want to know is whether a household has room for an extra car. No public figure "
-     "measures that, so we use the share that already keeps two or more cars. A household with "
-     "one car and an empty space is missed, and a household with two cars and no space left is "
-     "counted.",
-     "either", "top-down/two-cars#rate; top-down/two-cars#figures"),
-    ("top-down", "The two-car figure is for a lower income level",
-     "It covers the top fifth of households by income, which starts at about 7.8 million yen a "
-     "year, not 20 million yen. It is also far lower in Tokyo's 23 wards than in the rest of "
-     "Japan.",
-     "either", "top-down/two-cars#figures"),
+    ("top-down", "'Already has a car' is not the same as room for a second car",
+     "The car is usually bought as a second car, so we keep households that already have a "
+     "car. This does not check that they have a second parking space. A household with one car "
+     "and one space is counted. A household with no car that would buy the car as its only car "
+     "is left out.",
+     "either", "top-down/has-car#rate; top-down/has-car#figures"),
+    ("top-down", "The car ownership figure covers all of Japan and a wider income group",
+     "The 76.9% is for households with income of 12 million yen or more, in all of Japan "
+     "(March 2026). The last survey that asked households with 20 million yen or more was in "
+     "2014 and gave 87.6%. In Tokyo's 23 wards only 41.6% of all households have a car (2025), "
+     "so the share for high-income households there is probably lower.",
+     "either", "top-down/has-car#figures"),
     ("comparison", "Only two cases set the range",
      "The low and high ends each rest on one case, and the two are very different cars: a "
      "small sports brand and a large SUV. That is why the range is wide.",
@@ -1020,6 +1035,7 @@ def settings_rows(totals: dict, condo: dict, series: list[dict]) -> list[dict]:
         "step is a multiple of it, so each can be picked exactly.")
     add("default_age_groups", "|".join(DEFAULT_AGES),
         "Default filter: age groups of the main earner that are ticked (separated by |). "
+        "Default: all six groups, because age does not stop anyone from buying. "
         "Groups: " + ", ".join(AGE_GROUPS) + ".")
     add("default_charger_distance_m", 500, "Default filter: public charger within this "
         "straight-line distance (metres).")
@@ -1045,8 +1061,9 @@ def settings_rows(totals: dict, condo: dict, series: list[dict]) -> list[dict]:
         "Empty = not known yet; then the high case is not adjusted for Japan.")
     add("supply_cap_per_year", None, "Comparison: most cars that can be supplied to Japan a year. "
         "Empty = no cap.")
-    add("years_buyer_keeps_car", 7.2, "Overview: years a buyer keeps a car, used to turn "
-        "households into cars a year (households / years). Our assumption.")
+    add("years_buyer_keeps_car", 5, "Overview: years a buyer keeps a car. It turns cars a year "
+        "into households that own one (cars a year x years) and households into cars a year "
+        "(households / years). Our assumption.")
     return S
 
 

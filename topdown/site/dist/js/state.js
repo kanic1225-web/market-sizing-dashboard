@@ -46,6 +46,15 @@ export function defaultState(data) {
   };
 }
 
+/**
+ * "Reset all": every value a viewer can change, on every page, back to the defaults built from
+ * the data (the same as a fresh load), including the memory-only car. The page stays; the
+ * highlight goes. Returns a new state.
+ */
+export function resetAllState(state, data) {
+  return { ...defaultState(data), route: state.route, hl: null };
+}
+
 /** The filters object for computeFunnel. */
 export function funnelFilters(state) {
   const t = state.td;

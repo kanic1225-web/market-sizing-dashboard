@@ -1,4 +1,5 @@
-// Question-mark help next to hard labels. Hover, keyboard focus or a tap shows a short
+// Question-mark help next to hard labels (button.help), and the same explanation on hover or
+// focus of a few plain buttons that carry data-tip="<key>" (their clicks are left alone). Hover, keyboard focus or a tap shows a short
 // explanation; it closes on leaving, Escape, or a tap elsewhere. One popover for the page,
 // placed above the label (or below the control when there is no room above), so it never
 // covers the control it explains, and kept inside the screen.
@@ -23,9 +24,13 @@ export function helpTexts(data) {
     dealers: "Many public chargers are at car dealers, and some are open only in business hours. Switch this off to leave them out.",
     ...Object.fromEntries(Object.values(r).map((st) => [st.key, stepHelp(st)])),
     steps: "Switch a step off to let every household pass it. This shows how much one step matters.",
-    reset: "Reset puts back the starting values of the filters shown in this panel. Filters of other pages are not changed.",
-    reset_all: "Reset puts back the starting values of every Top-down filter, and switches every step back on.",
-    years: "How many years a buyer keeps a car before buying the next one. It turns households into cars a year: households \u00f7 years. This is our own assumption, not taken from a source.",
+    reset: "Reset puts back the starting values of only the filters shown on this page. Filters of other pages are not changed. To reset everything, use Reset all at the top.",
+    reset_all: "Reset puts back the starting values of only the filters shown on this page, and switches every step back on. Filters of other pages are not changed. To reset everything, use Reset all at the top.",
+    reset_everything: "Puts every filter on every page back to its standard value.",
+    years: "How many years a buyer keeps a car before buying the next one. It turns cars a year into households that own one (cars a year \u00d7 years), and households into cars a year (households \u00f7 years). This is our own assumption, not taken from a source.",
+    tam: "TAM, the whole market: every household that could buy the car. It can pay for it, can park and charge it, and already has a car. Counted with the top-down method.",
+    sam: "SAM, the part of the market we aim at: the households that fit the profiles of the customers we target. A plain count, with no guess of who will buy. Counted with the bottom-up method once the profiles are set.",
+    som: "SOM, the part of the market we expect to win: the households expected to own the car. Cars sold a year, from the comparison method, \u00d7 the years a buyer keeps a car.",
   };
 }
 
@@ -69,13 +74,13 @@ function place(btn) {
 
 function show(btn) {
   clearTimeout(hideT);
-  const key = btn.dataset.help;
+  const key = btn.dataset.help ?? btn.dataset.tip;
   if (!TEXTS[key]) return;
-  if (owner && owner !== btn) owner.setAttribute("aria-expanded", "false");
+  if (owner && owner !== btn && owner.dataset.help) owner.setAttribute("aria-expanded", "false");
   owner = btn;
   tip.textContent = TEXTS[key];
   tip.hidden = false;
-  btn.setAttribute("aria-expanded", "true");
+  if (btn.dataset.help) btn.setAttribute("aria-expanded", "true");
   btn.setAttribute("aria-describedby", "helptip");
   place(btn);
   requestAnimationFrame(() => tip.classList.add("on"));
@@ -86,7 +91,7 @@ function hide(now = false) {
     if (!tip) return;
     tip.classList.remove("on");
     tip.hidden = true;
-    if (owner) { owner.setAttribute("aria-expanded", "false"); owner.removeAttribute("aria-describedby"); }
+    if (owner) { if (owner.dataset.help) owner.setAttribute("aria-expanded", "false"); owner.removeAttribute("aria-describedby"); }
     owner = null;
   };
   if (now) go(); else hideT = setTimeout(go, 120);
@@ -103,10 +108,12 @@ export function installHelp(data) {
   tip.hidden = true;
   document.body.appendChild(tip);
   const isHelp = (e) => e.target instanceof Element && e.target.closest("button.help");
-  document.addEventListener("pointerover", (e) => { const b = isHelp(e); if (b && e.pointerType === "mouse") show(b); });
-  document.addEventListener("pointerout", (e) => { const b = isHelp(e); if (b && e.pointerType === "mouse" && b === owner) hide(); });
-  document.addEventListener("focusin", (e) => { const b = isHelp(e); if (b) show(b); });
-  document.addEventListener("focusout", (e) => { const b = isHelp(e); if (b && b === owner) hide(); });
+  const isTip = (e) => e.target instanceof Element && e.target.closest("[data-tip]");
+  const either = (e) => isHelp(e) || isTip(e);
+  document.addEventListener("pointerover", (e) => { const b = either(e); if (b && e.pointerType === "mouse") show(b); });
+  document.addEventListener("pointerout", (e) => { const b = either(e); if (b && e.pointerType === "mouse" && b === owner) hide(); });
+  document.addEventListener("focusin", (e) => { const b = either(e); if (b && (b.matches("button.help") || b.matches(":focus-visible"))) show(b); });
+  document.addEventListener("focusout", (e) => { const b = either(e); if (b && b === owner) hide(); });
   document.addEventListener("click", (e) => {
     const b = isHelp(e);
     if (b) { e.preventDefault(); if (owner === b && !tip.hidden && e.pointerType !== "mouse") hide(true); else show(b); return; }

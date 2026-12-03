@@ -10,7 +10,7 @@ import { compareTabs, report } from "../check_sheet.mjs";
 const SCRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../check_sheet.mjs");
 const SNAP = {
   settings: [{ key: "a", value: 1, note: "x" }, { key: "b", value: "word", note: null }],
-  steps: [{ key: "two_cars", rate: 0.369 }],
+  steps: [{ key: "has_car", rate: 0.876 }],
 };
 const copy = (o) => JSON.parse(JSON.stringify(o));
 

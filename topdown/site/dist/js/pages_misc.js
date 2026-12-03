@@ -1,99 +1,123 @@
-// Overview (the methods on one line of cars a year, each also in its own unit),
-// Bottom-up (not done yet), Limits (the weak points of a method, from the limits tab),
-// Sources (each source, where it is used, and its terms of use).
+// Overview (the market as nested circles: three levels, in households), Bottom-up (who we
+// target: not counted yet, with where the count must land), Limits (the weak points of a
+// method, from the limits tab), Sources (each source, where it is used, and its terms of use).
 import { esc, tweenText, swap, drawSvg, widthOf } from "./dom.js";
-import { fmtInt, fmtHH, fmt1, affordWords } from "./format.js";
+import { fmtInt, fmtHH, fmt1, fmtSmallPct, fmtOneIn } from "./format.js";
 import { ELEMENTS, pageOf, targetLabel, methodOf, targetExists } from "./registry.js";
 import { limitsOf, LIMIT_EFFECTS } from "./engine.js";
-import { oneLineNodes, ONE_LINE_H } from "./charts_overview.js";
+import { circleNodes, circleLayout, DIA_PAD, landNodes, LAND_H } from "./charts_overview.js";
+import { helpBtn } from "./help.js";
 
 const q = (root, sel) => root.querySelector(sel);
 const svgEl = (label = "") => `<svg class="chart" role="img" aria-label="${esc(label)}"></svg>`;
 const range = (lo, hi) => (fmtInt(lo) === fmtInt(hi) ? fmtInt(lo) : `${fmtInt(lo)}–${fmtInt(hi)}`);
-const stepOn = (f, keys) => { const st = f.steps.find((x) => keys.includes(x.key)); return st ? st.on : true; };
+const hhRange = (lo, hi) => (fmtHH(lo) === fmtHH(hi) ? fmtHH(lo) : `${fmtHH(lo)}–${fmtHH(hi)}`);
+const known = (v) => typeof v === "number" && Number.isFinite(v);
 
 // ================================================================== Overview
 
+/** The three levels, outer to inner: tag, plain name, method, the page it links to, its element key. */
+const LEVELS = [
+  { key: "tam", tag: "TAM", name: "Could buy", method: "Top-down", go: "top-down/overview", el: 'data-el="td-result"' },
+  { key: "sam", tag: "SAM", name: "We target", method: "Bottom-up", go: "bottom-up", el: null },
+  { key: "som", tag: "SOM", name: "Expected to buy", method: "Comparison", go: "comparison/overview", el: 'data-el="cmp-result"' },
+];
+// sources of each figure (provenance.js): TAM households need no years; SOM households do
+const PROV = { tam: { hh: "funnel:end", cars: "cars" }, sam: { hh: null, cars: null }, som: { hh: "som", cars: "cmp" } };
+const levelRow = (L) => `
+  <div class="fn-row fn-${L.key}" data-level="${L.key}"${L.el ? ` ${L.el}` : ""}>
+    <div class="fn-text">
+      <div class="fn-tagrow"><span class="fn-key fn-key-${L.key}" aria-hidden="true"></span><span class="fn-tag fn-tag-${L.key}">${L.tag}</span>${helpBtn(L.key, `${L.name.toLowerCase()} (${L.tag})`)}</div>
+      <h3 class="fn-name">${L.name}</h3>
+      <a class="fn-go" href="#" data-go="${L.go}">${L.method} <span aria-hidden="true">→</span></a>
+    </div>
+    <div class="fn-fig">
+      <div class="fn-hh"><b class="num" data-v="${L.key}-hh"${PROV[L.key].hh ? ` data-prov="${PROV[L.key].hh}"` : ""}></b> <span data-v="${L.key}-u"></span></div>
+      <div class="fn-cars" data-v="${L.key}-cars"${PROV[L.key].cars ? ` data-prov="${PROV[L.key].cars}"` : ""}></div>
+    </div>
+  </div>`;
+
 export const overview = {
-  head: () => ({ eyebrow: "Overview", title: "How many could buy the car?",
-    msg: "All methods on one line of cars a year. Each also keeps its own unit." }),
+  head: () => ({ eyebrow: "Overview", title: "How big is the market?",
+    msg: "Three levels: households that could buy, households we target, households expected to buy." }),
   mount(root) {
     root.innerHTML = `
       <section class="block" aria-labelledby="h-ovr">
-        <div class="bhead"><h2 id="h-ovr">Cars a year</h2><span class="bnote" data-v="scale"></span></div>
-        <div class="bbody ov-line" data-el="range-chart">${svgEl()}</div>
-        <ul class="ov-methods">
-          <li class="ov-m" data-el="td-result">
-            <i class="ov-key ov-key-td" aria-hidden="true"></i>
-            <div class="ov-m-body">
-              <div class="ov-m-name">Top-down</div>
-              <div class="ov-m-head"><b class="num" data-v="tdc"></b> <span data-v="tdcu"></span></div>
-              <div class="ov-m-sub"><span class="num" data-v="td"></span> households. <span data-v="tdw"></span></div>
-              <a class="ov-m-go" href="#" data-go="top-down/overview">See the steps <span aria-hidden="true">→</span></a>
-            </div>
-          </li>
-          <li class="ov-m" data-el="cmp-result">
-            <i class="ov-key ov-key-cm" aria-hidden="true"></i>
-            <div class="ov-m-body">
-              <div class="ov-m-name">Comparison</div>
-              <div class="ov-m-head"><b class="num" data-v="cmc"></b> <span data-v="cmu"></span></div>
-              <div class="ov-m-sub" data-v="cms"></div>
-              <a class="ov-m-go" href="#" data-go="comparison/overview">See the cases <span aria-hidden="true">→</span></a>
-            </div>
-          </li>
-          <li class="ov-m">
-            <i class="ov-key ov-key-none" aria-hidden="true"></i>
-            <div class="ov-m-body">
-              <div class="ov-m-name">Bottom-up</div>
-              <div class="ov-m-head muted">Not done yet</div>
-              <a class="ov-m-go" href="#" data-go="bottom-up">Open <span aria-hidden="true">→</span></a>
-            </div>
-          </li>
-        </ul>
-        <p class="ov-conv" data-v="conv"></p>
+        <div class="bhead"><h2 id="h-ovr">Market size</h2><span class="bnote">Households · circle areas to scale</span></div>
+        <div class="fn" data-el="range-chart">
+          <svg class="chart fn-svg" role="img" aria-label=""></svg>
+          <div class="fn-dia" aria-hidden="true"></div>
+          <div class="fn-list">${LEVELS.map(levelRow).join("")}</div>
+        </div>
+        <p class="fn-share" data-v="share" data-prov="methods"></p>
+        <p class="fn-conv" data-v="conv"></p>
       </section>`;
+    const v = (k) => q(root, `[data-v="${k}"]`);
+    /** A level's households: a number (counts up), a range, or no number and a short message. */
+    const setHH = (key, num, unit) => {
+      if (typeof num === "number") tweenText(v(`${key}-hh`), num, fmtHH); else swap(v(`${key}-hh`), num);
+      swap(v(`${key}-u`), unit);
+      q(root, `[data-level="${key}"]`).classList.toggle("is-waiting", num === "");
+    };
     return {
       update(c) {
-        const r = c.range();
-        const [td, cm] = r.lanes;
-        const ff = c.funnel();
-        const years = r.yearsBuyerKeepsCar;
+        const m = c.levels();
+        const [tam, sam, som] = m.levels;
+        const years = m.yearsBuyerKeepsCar;
         root.querySelectorAll("[data-go]").forEach((a) => { a.href = c.href(a.dataset.go); });
 
-        // the methods, each with its own unit next to cars a year
-        tweenText(q(root, '[data-v="td"]'), td.households.value, fmtHH);
-        const incOn = stepOn(ff, ["income", "afford"]), ageOn = stepOn(ff, ["age"]);
-        swap(q(root, '[data-v="tdw"]'), affordWords(incOn ? ff.filters.incomeYen : 0, ageOn ? ff.filters.ages : c.data.ages, c.data.ages) + ".");
-        if (td.status === "ok") {
-          tweenText(q(root, '[data-v="tdc"]'), td.value, fmtInt);
-          swap(q(root, '[data-v="tdcu"]'), "cars a year");
-        } else {
-          swap(q(root, '[data-v="tdc"]'), "");
-          swap(q(root, '[data-v="tdcu"]'), "Type the years a buyer keeps a car in the filters.");
-        }
-        const per100 = `${range(cm.per100.low, cm.per100.high)} per 100 petrol cars sold a year`;
-        if (cm.status === "cars") {
-          swap(q(root, '[data-v="cmc"]'), range(cm.low, cm.high));
-          swap(q(root, '[data-v="cmu"]'), "cars a year");
-          swap(q(root, '[data-v="cms"]'), `${per100}${cm.capped && cm.capped.high ? ", held to the supply cap" : ""}.`);
-        } else {
-          swap(q(root, '[data-v="cmc"]'), "");
-          swap(q(root, '[data-v="cmu"]'), "Waiting for the petrol model's sales in Japan");
-          swap(q(root, '[data-v="cms"]'), `${per100}.`);
-        }
-        q(root, '[data-el="cmp-result"]').classList.toggle("is-waiting", cm.status !== "cars");
+        // TAM: households (no assumption), then cars a year (needs the years)
+        setHH("tam", tam.households.value, "households");
+        swap(v("tam-cars"), tam.carsPerYear.status === "ok"
+          ? `about ${fmtInt(tam.carsPerYear.value)} buy a car each year` : "Type the years a buyer keeps a car in the filters.");
+        // SAM: not counted yet (drawn and shown like TAM once the engine has a count)
+        if (known(sam.households.value)) setHH("sam", sam.households.value, "households");
+        else setHH("sam", "", "Not counted yet");
+        swap(v("sam-cars"), known(sam.carsPerYear.value) ? `about ${fmtInt(sam.carsPerYear.value)} buy a car each year` : "");
+        // SOM: households = cars a year x years; cars a year is the comparison range itself
+        const cy = som.carsPerYear;
+        if (som.status === "ok") setHH("som", hhRange(som.households.low, som.households.high), "households");
+        else if (som.status === "needs_years") setHH("som", "", "Type the years a buyer keeps a car in the filters.");
+        else setHH("som", "", "Waiting for the petrol model's sales in Japan");
+        swap(v("som-cars"), cy.status === "cars"
+          ? `${range(cy.low, cy.high)} cars a year${cy.capped && cy.capped.high ? ", held to the supply cap" : ""}`
+          : `${range(cy.per100.low, cy.per100.high)} per 100 petrol cars sold a year`);
 
-        // the one line
-        const box = q(root, '[data-el="range-chart"]');
-        const w = widthOf(box, 720);
-        const { nodes, sc, label } = oneLineNodes(r.lanes, w);
-        drawSvg(box.querySelector("svg"), w, ONE_LINE_H, nodes, label);
-        // only the log scale is named (its spacing would mislead otherwise); a straight scale needs no note
-        swap(q(root, '[data-v="scale"]'), sc.log ? "Log scale" : "");
+        // SOM as a share of TAM
+        const sh = m.share;
+        if (known(sh.low) && known(sh.high)) {
+          const pct = fmtSmallPct(sh.low) === fmtSmallPct(sh.high) ? fmtSmallPct(sh.low) : `${fmtSmallPct(sh.low)} to ${fmtSmallPct(sh.high)}`;
+          const one = fmtOneIn(sh.low) === fmtOneIn(sh.high) ? fmtOneIn(sh.low) : `${fmtOneIn(sh.low)} to ${fmtOneIn(sh.high)}`;
+          swap(v("share"), `Expected to buy is ${pct} of the households that could buy: about ${one}.`);
+        } else swap(v("share"), "");
+
+        // the formula
         const yTxt = years === null ? "the years a buyer keeps a car" : `${fmt1(years)} years a buyer keeps a car`;
-        const capTxt = cm.status === "cars" && cm.supplyCap !== null ? ", held to the supply cap" : "";
-        const salesTxt = cm.status === "cars" ? ` (${fmtInt(cm.petrolSalesPerYear)} a year)` : "";
-        swap(q(root, '[data-v="conv"]'), `Cars a year = households ÷ ${yTxt} (top-down), or the yearly sales in Japan of the petrol model it replaces${salesTxt} × keep rate${capTxt} (comparison).`);
+        const salesTxt = cy.status === "cars" ? ` (${fmtInt(cy.petrolSalesPerYear)} a year)` : "";
+        const capTxt = cy.status === "cars" && cy.supplyCap !== null ? ", held to the supply cap" : "";
+        swap(v("conv"), `Households expected to buy = cars a year × ${yTxt}. Cars a year = the yearly sales in Japan of the petrol model it replaces${salesTxt} × keep rate${capTxt}.`);
+
+        // the circles: the layout follows the box's width; the circles sit in the diagram's box
+        // and (wide layout) leader lines run to each row's tag
+        const box = q(root, ".fn");
+        const w = widthOf(box, 720);
+        const { wide, D } = circleLayout(w);
+        box.dataset.layout = wide ? "wide" : "narrow";
+        const dia = q(box, ".fn-dia");
+        dia.style.width = dia.style.height = `${D + 2 * DIA_PAD}px`;
+        const br = box.getBoundingClientRect();
+        const dr = dia.getBoundingClientRect();
+        const anchors = {};
+        if (wide) {
+          for (const L of LEVELS) {
+            const row = q(root, `[data-level="${L.key}"]`).getBoundingClientRect();
+            const tag = q(root, `.fn-tag-${L.key}`).getBoundingClientRect();
+            anchors[L.key] = { x: row.left - br.left - 8, y: tag.top - br.top + tag.height / 2 };
+          }
+        }
+        const g = { cx: dr.left - br.left + dr.width / 2, bottom: dr.bottom - br.top - DIA_PAD, R: D / 2, wide, anchors };
+        const { nodes, label } = circleNodes(m, g);
+        drawSvg(q(box, "svg"), w, Math.max(1, box.clientHeight), nodes, label);
       },
     };
   },
@@ -103,10 +127,22 @@ export const overview = {
 // ================================================================== Bottom-up
 
 export const bottomUp = {
-  head: { eyebrow: "Bottom-up", title: "Bottom-up", msg: "" },
+  head: { eyebrow: "Bottom-up", title: "Who we target",
+    msg: "Households that fit the target customer profiles. Counted once the profiles are set." },
   mount(root) {
-    root.innerHTML = `<div class="calm"><div class="big">Not done yet</div></div>`;
-    return {};
+    root.innerHTML = `
+      <section class="block" aria-labelledby="h-land">
+        <div class="bhead"><h2 id="h-land">Where the count must land</h2><span class="bnote">Households, drawn to scale</span></div>
+        <div class="bbody bu-land">${svgEl()}</div>
+      </section>`;
+    return {
+      update(c) {
+        const box = q(root, ".bu-land");
+        const w = widthOf(box, 720);
+        const { nodes, label } = landNodes(c.levels().levels[1].bounds, w);
+        drawSvg(q(box, "svg"), w, LAND_H, nodes, label);
+      },
+    };
   },
 };
 

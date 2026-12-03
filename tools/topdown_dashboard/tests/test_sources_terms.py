@@ -54,6 +54,11 @@ class TestSourcesTerms(unittest.TestCase):
         self.assertEqual(s["tax_agency_salary"]["terms_checked"], "2026-11-28")
         self.assertIn("加工して作成", s["tax_agency_salary"]["credit_line"])
         self.assertEqual(s["kba_fz10"]["terms_url"], "https://www.govdata.de/dl-de/by-2-0")
+        c = s["consumer_confidence_2026"]
+        self.assertEqual((c["terms_url"], c["commercial_use"], c["terms_checked"], c["licence"]),
+                         ("https://www.cao.go.jp/notice/rule.html", "Allowed", "2026-11-28",
+                          "Public Data License 1.0"))
+        self.assertEqual(c["credit_line"], "出典：内閣府「消費動向調査」令和8年3月調査（e-Stat）")
         self.assertEqual(s["parking_listings"]["commercial_use"], "Not addressed")
         self.assertIsNone(s["parking_listings"]["terms_url"])
         self.assertEqual(s["parking_listings"]["terms_checked"], "2026-11-18")
@@ -71,7 +76,7 @@ class TestSourcesTerms(unittest.TestCase):
 
     def test_overview_settings(self):
         s = {r["key"]: r for r in self.res["tabs"]["settings"]}
-        self.assertEqual(s["years_buyer_keeps_car"]["value"], 7.2)
+        self.assertEqual(s["years_buyer_keeps_car"]["value"], 5)
         self.assertIn("Our assumption", s["years_buyer_keeps_car"]["note"])
         self.assertNotIn("source", s["years_buyer_keeps_car"]["note"].lower())
         for k in s:

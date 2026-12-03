@@ -126,6 +126,27 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 600; margin: 0; color: var(
 .side-title { font-size: 15px; font-weight: 700; letter-spacing: -.01em; line-height: 1; }
 .side-close { display: inline-grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: var(--sb-text); cursor: pointer; }
 .side-close:hover { background: var(--sb-hover); }
+/* "Reset all": small and quiet, slate text like the sidebar labels; beside the name in the
+   sidebar, and in the top bar on phones (the sidebar is a drawer there). The two labels share
+   one grid cell, so "Done" never changes the button's width. */
+.resetall {
+  --ra-text: color-mix(in srgb, var(--navy) 46%, #6B7280);
+  --ra-hover: color-mix(in srgb, var(--navy) 3%, #F6F7F8);
+  display: inline-flex; align-items: center; gap: 6px; flex: none; height: 28px; margin-left: auto; padding: 0 9px 0 8px;
+  border: 0; border-radius: 8px; background: transparent; color: var(--ra-text); cursor: pointer; white-space: nowrap;
+  font: 600 12.5px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+}
+.resetall:hover { background: var(--ra-hover); color: var(--navy); }
+.resetall:focus-visible { outline: 2px solid var(--navy); outline-offset: -2px; }
+.resetall.done { color: var(--navy); }
+.ra-ico { flex: none; transition: transform .55s var(--ease); }
+.resetall.done .ra-ico { transform: rotate(-360deg); }
+.ra-text { display: inline-grid; }
+.ra-text > span { grid-area: 1 / 1; transition: opacity .15s linear; }
+.ra-b { opacity: 0; }
+.resetall.done .ra-a { opacity: 0; }
+.resetall.done .ra-b { opacity: 1; }
+.resetall.top { display: none; }
 .vh { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 /* search: a soft light-grey field; while a query is typed its results replace the page list */
 .side-search { position: relative; display: flex; align-items: center; margin: 12px 0 0; height: 36px; border-radius: 8px;
@@ -576,6 +597,7 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 600; margin: 0; color: var(
   .topbar { padding: 0 12px 0 6px; gap: 8px; }
   .sidebar { height: 100%; }
   .brand { display: flex; width: auto; padding-left: 2px; }
+  .resetall.top { display: inline-flex; margin-left: 2px; }
   .sidebar {
     position: fixed; top: 0; left: 0; bottom: 0; z-index: 30; width: min(300px, 86vw); height: 100%;
     transform: translateX(-102%); visibility: hidden; transition: transform .28s var(--ease), visibility 0s linear .28s; box-shadow: 12px 0 32px color-mix(in srgb, var(--navy) 18%, transparent); padding-top: 0;
@@ -589,6 +611,17 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 600; margin: 0; color: var(
   .side-search .q { font-size: 16px; padding-right: 36px; }
   .sidebar.open { transform: none; visibility: visible; transition: transform .28s var(--ease); }
   .cols { grid-template-columns: minmax(0, 1fr); }
+}
+/* small phones: a little less space between the top bar's parts, so "Reset all" fits */
+@media (max-width: 400px) {
+  .topbar { gap: 5px; }
+  .brand { gap: 10px; }
+  .resetall.top { padding: 0 6px; gap: 5px; margin-left: 0; }
+}
+@media (max-width: 350px) {
+  .topbar { padding: 0 8px 0 4px; gap: 4px; }
+  .brand-title { font-size: 16px; }
+  .filterbtn { padding: 0 9px; gap: 6px; }
 }
 @media (max-width: 640px) {
   body { font-size: 14px; }

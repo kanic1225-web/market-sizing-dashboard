@@ -1,9 +1,9 @@
 // The dashboard shell: data loading, the address, the sidebar, the filters panel, pages and
 // the highlight of jump targets. Every number shown comes from the data or the engine.
 
-import { dataFromTabs, computeFunnel, computeComparison, computeOverview, computeOverviewRange } from "./engine.js";
+import { dataFromTabs, computeFunnel, computeComparison, computeMarketLevels } from "./engine.js";
 import { pageOf, PANEL_ELEMENTS, registerSteps } from "./registry.js";
-import { defaultState, applyHash, stateToHash, funnelFilters, comparisonInputs } from "./state.js";
+import { defaultState, applyHash, stateToHash, funnelFilters, comparisonInputs, resetAllState } from "./state.js";
 import { esc, reduceMotion } from "./dom.js";
 import { mountFilters, panelGroups } from "./filters.js";
 import { PAGE_MODULES, addStepPages } from "./pages.js";
@@ -59,9 +59,8 @@ function ctx() {
     version: v,
     funnel: () => (memo.funnel ??= computeFunnel(app.data, funnelFilters(app.state))),
     comparison: () => (memo.cmp ??= computeComparison(app.data, comparisonInputs(app.state))),
-    overview: () => (memo.ov ??= computeOverview(app.data,
-      { topDown: funnelFilters(app.state), comparison: comparisonInputs(app.state) })),
-    range: () => (memo.range ??= computeOverviewRange(app.data, { topDown: funnelFilters(app.state),
+    // the market levels (top-level Overview circles and Bottom-up)
+    levels: () => (memo.levels ??= computeMarketLevels(app.data, { topDown: funnelFilters(app.state),
       comparison: comparisonInputs(app.state), yearsBuyerKeepsCar: app.state.yearsKept })),
     funnelWith: (f) => computeFunnel(app.data, { ...funnelFilters(app.state), ...f }),
     set,
@@ -92,6 +91,28 @@ function writeHash() {
     try { history.replaceState(null, "", h); } catch (e) { /* ignore */ }
     writing = false;
   }
+}
+
+// ------------------------------------------------------------------ Reset all
+
+// "Reset all" (beside the name in the sidebar, and in the top bar on phones): every filter on
+// every page back to the defaults from the data, on the same page, through the same update
+// path as any filter change. The panel's own "Reset" (filters.js) is separate.
+let doneTimer = 0, sayTimer = 0;
+function resetAll() {
+  set((s) => Object.assign(s, resetAllState(s, app.data)));
+  delete document.documentElement.dataset.hl;
+  $("filters-body").querySelectorAll("input.inp").forEach((i) => i.blur());
+  app.filters.update(ctx(), true);           // typed boxes (car size, years) show the defaults too
+  // feedback: the label reads "Done" for a moment, and screen readers hear one message
+  const btns = document.querySelectorAll("[data-reset-all]");
+  btns.forEach((b) => b.classList.add("done"));
+  clearTimeout(doneTimer);
+  doneTimer = setTimeout(() => btns.forEach((b) => b.classList.remove("done")), 1200);
+  const say = $("reset-all-status");
+  say.textContent = "";
+  clearTimeout(sayTimer);
+  sayTimer = setTimeout(() => { say.textContent = "All filters are back to standard."; }, 60);
 }
 
 // ------------------------------------------------------------------ sidebar
@@ -276,6 +297,7 @@ async function start() {
   app.filters = mountFilters($("filters-body"), $("filters-method"), $("reset"), () => ctx());
   nav = mountNav($("nav"), app.data, { onNavigate: () => closeDrawers() });
   bindDrawers();
+  document.querySelectorAll("[data-reset-all]").forEach((b) => b.addEventListener("click", resetAll));
   prov = installProvCard({ getRoute: () => app.state.route, getState: () => ({ steps: app.state.td.steps }),
     getData: () => app.data, href: (r, hl) => href(r, hl) });
   mountSearch({ input: $("nav-q"), clear: $("nav-q-clear"), box: $("nav-results"), nav: $("nav"), status: $("nav-q-status"),

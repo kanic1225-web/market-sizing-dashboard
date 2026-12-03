@@ -951,38 +951,7 @@ export function computeComparison(data, inputs = {}) {
   };
 }
 
-// ------------------------------------------------------------------ overview
-
-/**
- * Headline result of each method, each in its own unit (no combined number), plus the three
- * methods on one axis of cars a year.
- * options: { topDown: filters for computeFunnel, comparison: inputs for computeComparison,
- *            yearsBuyerKeepsCar (default: the settings value; null = not known) }
- * Returns { methods: [{ key, label, status, unit, value | low/high, ... }],
- *           range: computeOverviewRange(...) }.
- */
-export function computeOverview(data, options = {}) {
-  const f = computeFunnel(data, options.topDown ?? {});
-  const placeholders = f.steps.filter((s) => s.on && s.status === "placeholder").map((s) => s.key);
-  const c = computeComparison(data, options.comparison ?? {});
-  const comp = c.cars
-    ? { unit: "cars a year", perYear: c.cars.perYear }
-    : { unit: "cars per 100 petrol cars a year", perYear: c.per100.perYear };
-  return {
-    methods: [
-      { key: "top_down", label: "Top-down", status: placeholders.length ? "placeholder" : "ok",
-        placeholderSteps: placeholders, unit: "households", value: f.result.households,
-        resultLabel: f.result.label },
-      { key: "bottom_up", label: "Bottom-up", status: "not done yet", unit: null, value: null },
-      { key: "comparison", label: "Comparison", status: c.status, unit: comp.unit,
-        low: comp.perYear.low, high: comp.perYear.high, adjustedForJapan: c.high.adjustedForJapan },
-    ],
-    // the three methods on one axis, cars a year (see computeOverviewRange)
-    range: computeOverviewRange(data, options),
-  };
-}
-
-// ------------------------------------------------------------------ overview range chart
+// ------------------------------------------------------------------ overview: the market funnel
 
 /** Years a buyer keeps a car: the settings value (optional; null when missing or not > 0). */
 export function defaultYearsBuyerKeepsCar(data) {
@@ -991,32 +960,57 @@ export function defaultYearsBuyerKeepsCar(data) {
 }
 
 /**
- * The methods on one axis: cars a year.
- * options: { topDown: filters, comparison: inputs, yearsBuyerKeepsCar }
- * Top-down: one value, households / yearsBuyerKeepsCar for the current filters.
- * Comparison: the low-to-high range in cars a year (needs the petrol sales in the settings;
- * held to the supply cap), else status "needs_sales". Bottom-up: not done yet.
- * Returns { yearsBuyerKeepsCar, unit: "cars a year", lanes: [
- *   { key: "top_down", status, value, households: { value } },
- *   { key: "comparison", status, low, high, capped, supplyCap, per100, petrolSalesPerYear },
- *   { key: "bottom_up", status: "not done yet" } ] }.
+ * The three methods as three levels of one market funnel, in households (full precision, no
+ * rounding):
+ *   tam  "Could buy"        top-down:   households that can afford, park, charge and already
+ *                                       have a car (computeFunnel's result; needs no years)
+ *   sam  "We target"        bottom-up:  households that fit the target customer profiles (a
+ *                                       plain count); not counted yet
+ *   som  "Expected to buy"  comparison: households expected to own one = cars a year x years
+ * options: { topDown: filters for computeFunnel, comparison: inputs for computeComparison,
+ *            yearsBuyerKeepsCar (default: the settings value; null = not known) }
+ * Cars a year stays as each level's second figure: TAM households / years (null without
+ * years); SOM the comparison range itself (held to the supply cap; per 100 petrol cars when the
+ * petrol sales are missing).
+ * Returns { yearsBuyerKeepsCar, unit: "households", levels: [tam, sam, som], share }:
+ *   tam { key, method: "top_down", status: "ok", households: { value },
+ *         carsPerYear: { status: "ok"|"needs_years", value } }
+ *   sam { key, method: "bottom_up", status: "not counted yet", households: { value: null },
+ *         carsPerYear: { value: null }, bounds: { low, high } }   (where the count must land:
+ *         between the SOM high end and TAM; low is null when SOM is not known)
+ *   som { key, method: "comparison", status: "ok"|"needs_years"|"needs_sales",
+ *         households: { low, high } (null unless "ok"),
+ *         carsPerYear: { status: "cars"|"needs_sales", low, high, capped, supplyCap, per100,
+ *                        petrolSalesPerYear } }
+ *   share: SOM households as a share of TAM households, { low, high } (null when either is
+ *          missing or TAM is 0).
  */
-export function computeOverviewRange(data, options = {}) {
-  const td = options.topDown ?? {};
+export function computeMarketLevels(data, options = {}) {
   const c = computeComparison(data, options.comparison ?? {});
   const yk = options.yearsBuyerKeepsCar === undefined ? defaultYearsBuyerKeepsCar(data) : options.yearsBuyerKeepsCar;
   const years = isNum(yk) && yk > 0 ? yk : null;
-  const households = computeFunnel(data, td).result.households;
-  const top = { key: "top_down", status: years === null ? "needs_years" : "ok", unit: "cars a year",
-    households: { value: households }, value: years === null ? null : households / years };
-  const cmp = c.cars
-    ? { key: "comparison", status: "cars", unit: "cars a year", low: c.cars.perYear.low, high: c.cars.perYear.high,
-        capped: c.cars.capped, supplyCap: c.cars.supplyCapPerYear, per100: c.per100.perYear,
-        petrolSalesPerYear: c.cars.petrolSalesPerYear }
-    : { key: "comparison", status: "needs_sales", unit: "cars a year", low: null, high: null, capped: null,
-        supplyCap: null, per100: c.per100.perYear, petrolSalesPerYear: null };
-  return { yearsBuyerKeepsCar: years, unit: "cars a year",
-    lanes: [top, cmp, { key: "bottom_up", status: "not done yet", unit: null }] };
+  const households = computeFunnel(data, options.topDown ?? {}).result.households;
+
+  const tam = { key: "tam", method: "top_down", status: "ok", households: { value: households },
+    carsPerYear: { status: years === null ? "needs_years" : "ok", value: years === null ? null : households / years } };
+
+  const cars = c.cars
+    ? { status: "cars", low: c.cars.perYear.low, high: c.cars.perYear.high, capped: c.cars.capped,
+        supplyCap: c.cars.supplyCapPerYear, per100: c.per100.perYear, petrolSalesPerYear: c.cars.petrolSalesPerYear }
+    : { status: "needs_sales", low: null, high: null, capped: null, supplyCap: null, per100: c.per100.perYear,
+        petrolSalesPerYear: null };
+  const somStatus = !c.cars ? "needs_sales" : years === null ? "needs_years" : "ok";
+  const som = { key: "som", method: "comparison", status: somStatus,
+    households: somStatus === "ok" ? { low: cars.low * years, high: cars.high * years } : { low: null, high: null },
+    carsPerYear: cars };
+
+  const sam = { key: "sam", method: "bottom_up", status: "not counted yet", households: { value: null },
+    carsPerYear: { value: null }, bounds: { low: som.households.high, high: households } };
+
+  const share = som.status === "ok" && households > 0
+    ? { low: som.households.low / households, high: som.households.high / households }
+    : { low: null, high: null };
+  return { yearsBuyerKeepsCar: years, unit: "households", levels: [tam, sam, som], share };
 }
 
 // ------------------------------------------------------------------ income coverage and slider

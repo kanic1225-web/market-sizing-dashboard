@@ -102,7 +102,7 @@ test("loadFromSheet: sheet formatting (separators, percent) still parses", async
 test("loadFromSheet: missing tab, malformed tab, HTML page, network error", async () => {
   const missing = { ...CSV }; delete missing.charger_reach;
   await assert.rejects(loadFromSheet("x", fakeFetch(missing)), /charger_reach is missing or malformed/);
-  const bad = { ...CSV, steps: '"key","label"\n"two_cars","x"\n' };
+  const bad = { ...CSV, steps: '"key","label"\n"has_car","x"\n' };
   await assert.rejects(loadFromSheet("x", fakeFetch(bad)), /steps/);
   const badNum = { ...CSV, charger_reach: CSV.charger_reach.replace(/"0\.36302523164555744"/, '"n/a"') };
   await assert.rejects(loadFromSheet("x", fakeFetch(badNum)), /malformed/);
@@ -117,7 +117,7 @@ test("loadFromSheet: optional step_figures tab may be missing or bad", async () 
   const a = await loadFromSheet("x", fakeFetch(missing));
   assert.equal(a.tabs.step_figures, undefined);
   assert.deepEqual(a.tabs.sources, SNAP.tabs.sources);
-  const bad = { ...CSV, step_figures: CSV.step_figures.replace(/"0\.369"/, '"n/a"') };
+  const bad = { ...CSV, step_figures: CSV.step_figures.replace(/"0\.876"/, '"n/a"') };
   assert.notEqual(bad.step_figures, CSV.step_figures);
   const b = await loadFromSheet("x", fakeFetch(bad));
   assert.equal(b.tabs.step_figures, undefined);
@@ -146,8 +146,8 @@ test("loadFromSheet: optional limits tab may be missing or bad, on its own", asy
   const c = await loadFromSheet("x", fakeFetch(noHelp));
   assert.equal(c.tabs.steps[0].help, undefined);
   assert.equal(c.tabs.steps[0].menu_label, undefined);
-  assert.equal(E.dataFromTabs(c).stepRates.two_cars.menuLabel, null);
-  assert.equal(E.dataFromTabs(c).stepRates.two_cars.help, "");
+  assert.equal(E.dataFromTabs(c).stepRates.has_car.menuLabel, null);
+  assert.equal(E.dataFromTabs(c).stepRates.has_car.help, "");
 });
 
 test("apiData: no SHEET_ID -> snapshot", async () => {

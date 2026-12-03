@@ -22,7 +22,7 @@ const isPetrol = (f) => f === "petrol" || f === "not_electric";
 export const cmpOverview = {
   head: (c) => {
     const k = c.comparison();
-    return { eyebrow: "Comparison", title: "How many petrol buyers switch",
+    return { eyebrow: "Comparison · Expected to buy (SOM)", title: "How many petrol buyers switch",
       msg: `Similar models kept ${fmtPct(k.range.low, 0)} to ${fmtPct(k.range.high, 0)} of their petrol sales after going electric.` };
   },
   mount(root) {

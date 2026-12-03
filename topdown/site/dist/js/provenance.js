@@ -8,8 +8,9 @@
 //   funnel:<step>|end      households after a funnel step: the sources of every step that is on,
 //                          up to and including that step, plus our assumptions in those steps
 //   cars                   top-down cars a year: the funnel result and the years a buyer keeps a car
-//   cmp                    the comparison result: its cases and its starting number
-//   methods                the Overview graph: cars and cmp together
+//   cmp                    the comparison result (cars a year): its cases and its starting number
+//   som                    households expected to buy (SOM): cmp and the years a buyer keeps a car
+//   methods                the Overview funnel and SOM as a share of TAM: cars and cmp together
 //   as:<assumption>        one of our assumptions or example inputs (ASSUMPTIONS below)
 // The source lists come only from the data; nothing here names a source.
 import { funnelSteps, computeComparison, startingNumber } from "./engine.js";
@@ -41,7 +42,8 @@ export function derivedSpec(route, element, data) {
   }
   if (route === "overview" && element === "td-result") return "cars";
   if (route === "overview" && element === "range-chart") return "methods";
-  if ((route === "overview" && element === "cmp-result") || (route === "comparison/overview" && element === "result")) return "cmp";
+  if (route === "overview" && element === "cmp-result") return "som";
+  if (route === "comparison/overview" && element === "result") return "cmp";
   // the panel's assumption filters, on whichever page shows them
   if (element === "filter-years") return "as:years";
   if (element === "filter-car") return "as:car";
@@ -110,6 +112,8 @@ export function resolveProv(spec, data, state = {}) {
     sources = f.sources; assumptions = [...f.assumptions, "years"]; derived = true;
   } else if (kind === "cmp") {
     sources = comparisonInputs(data); derived = true;
+  } else if (kind === "som") {
+    sources = comparisonInputs(data); assumptions = ["years"]; derived = true;
   } else if (kind === "methods") {
     const f = funnelInputs(data, "end", steps);
     sources = [...f.sources, ...comparisonInputs(data)]; assumptions = [...f.assumptions, "years"]; derived = true;

@@ -152,7 +152,7 @@ const GROUPS = {
           const bad = v !== null && !(Number.isFinite(v) && v > 0 && v <= 100);
           inp.classList.toggle("bad", bad);
           err.hidden = !bad;
-          err.textContent = bad ? "Type a number of years, for example 7.2." : "";
+          err.textContent = bad ? "Type a number of years, for example 5." : "";
           if (!bad) set((s) => { s.yearsKept = v; });
         });
       },
@@ -186,6 +186,18 @@ function rateGroup(data, step, title, elAttr) {
 
 // ------------------------------------------------------------------ the panel
 
+/**
+ * The panel's "Reset": puts back the defaults of only the filter groups shown on this page
+ * (panelGroups(route)); on Top-down > Overview it also switches every step back on. Changes
+ * `s` in place. ("Reset all" in the page head resets everything: state.js resetAllState.)
+ */
+export function resetPage(s, data, route) {
+  const d = defaultState(data);
+  for (const key of panelGroups(route)) groupOf(key, data, "reset").reset(s, d);
+  // on the method's overview page, Reset also switches every step back on
+  if (route === "top-down/overview") s.td.steps = { ...d.td.steps };
+}
+
 const TITLES = { "overview": "Overview", "top-down/overview": "Top-down", "top-down/income": "Top-down · Income",
   "top-down/parking": "Top-down · Parking", "top-down/charging": "Top-down · Charging" };
 const titleOf = (r) => TITLES[r] ?? (STEP_PAGES.find((p) => p.route === r) ? `Top-down · ${STEP_PAGES.find((p) => p.route === r).menu}` : "");
@@ -202,12 +214,7 @@ export function mountFilters(body, methodEl, resetBtn, getCtx) {
 
   resetBtn.addEventListener("click", () => {
     const c = getCtx();
-    const d = defaultState(c.data);
-    c.set((s) => {
-      for (const x of groups) x.g.reset(s, d);
-      // on the method's overview page, Reset also switches every step back on
-      if (route === "top-down/overview") s.td.steps = { ...d.td.steps };
-    });
+    c.set((s) => resetPage(s, c.data, route));
     body.querySelectorAll("input.inp").forEach((i) => i.blur());
     update(getCtx(), true);
   });
@@ -227,6 +234,7 @@ export function mountFilters(body, methodEl, resetBtn, getCtx) {
     update(c, true);
   }
   function update(c, force = false) { for (const x of groups) x.g.update(x.root, c, force); }
-  return { setPage, update: (c) => update(c) };
+  // force = true also rewrites typed boxes (car size, years), as after a reset
+  return { setPage, update: (c, force = false) => update(c, force) };
 }
 

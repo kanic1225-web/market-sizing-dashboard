@@ -1,5 +1,5 @@
 // Top-down pages: Overview (waterfall), Income, Parking, Charging, and one page per rate step
-// of the steps tab (stepPage; "Keeps two or more cars" today).
+// of the steps tab (stepPage; "Already has a car" today).
 // Filters live only in the filters panel; the pages read them from c.state.td. The one
 // control kept in a page body is the step table's on/off switches (Top-down > Overview).
 import { funnelSteps, PARKING_RULES, roundTo100, householdsAtOrAbove, incomeDistribution, incomeEquation,
@@ -37,7 +37,7 @@ const fmtShare = (v) => (v > 0 && v < 0.00005 ? "under 0.01%" : fmtPct(v, v > 0 
 export const tdOverview = {
   head: (c) => {
     const f = c.funnel();
-    return { eyebrow: "Top-down", title: "From all households to the ones that could buy",
+    return { eyebrow: "Top-down · Could buy (TAM)", title: "From all households to the ones that could buy",
       msg: `Of ${fmtInt(f.start.households)} households in Japan, ${fmtHH(f.result.households)} pass every step that is on.` };
   },
   mount(root, c) {
